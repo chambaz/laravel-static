@@ -7,7 +7,9 @@ use std::sync::OnceLock;
 ///
 /// The colors are written as inline styles, so no style sheet is needed. With
 /// [`Self::light_dark`], each color uses the CSS function `light-dark()`, which follows the
-/// `color-scheme` of the page.
+/// `color-scheme` of the page. Set it with `<meta name="color-scheme" content="light dark">` to
+/// follow the system, or with the CSS property `color-scheme` for a theme switch. Without a
+/// `color-scheme`, the light theme is used.
 ///
 /// Theme names are the names of the [Shiki themes](https://shiki.style/themes), such as
 /// `github-light` and `github-dark`.
@@ -68,7 +70,12 @@ impl Highlighting {
         let highlighted = registry
             .highlight(code, &options)
             .map_err(|e| BuildError::other(format!("syntax highlighting: {e}")))?;
-        Ok(HtmlRenderer::default().render(&highlighted, &RenderOptions::default()))
+        // Code blocks inherit the color scheme of the page, so a theme switch also applies to them.
+        let renderer = HtmlRenderer {
+            add_color_scheme: false,
+            ..HtmlRenderer::default()
+        };
+        Ok(renderer.render(&highlighted, &RenderOptions::default()))
     }
 }
 
@@ -106,6 +113,7 @@ mod tests {
             .render("let x = 1;", "js")
             .unwrap();
         assert!(html.contains("light-dark("), "{html}");
+        assert!(!html.contains("color-scheme"), "the page sets the color scheme: {html}");
     }
 
     #[test]

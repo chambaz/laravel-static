@@ -71,7 +71,7 @@ config.section_mut::<StaticSiteConfig>()
     .syntax_highlighting(Highlighting::light_dark("github-light", "github-dark"));
 ```
 
-`light_dark` uses the CSS function `light-dark()`, which follows the `color-scheme` of the page. Use `Highlighting::theme("github-dark")` for one theme. The theme names are the names of the [Shiki themes](https://shiki.style/themes).
+`light_dark` uses the CSS function `light-dark()`, which follows the `color-scheme` of the page. Set it with `<meta name="color-scheme" content="light dark">` to follow the system, or with the CSS property `color-scheme` for a theme switch. Without a `color-scheme`, the light theme is used. Use `Highlighting::theme("github-dark")` for one theme. The theme names are the names of the [Shiki themes](https://shiki.style/themes).
 
 ## Templates
 
