@@ -14,7 +14,14 @@ MarkdownCollection::new("blog")
 
 ## Files
 
-Each file starts with TOML (`+++`) or YAML (`---`) front matter. The slug is the file name, such as `hello-world` for `hello-world.md`. Set `slug` in the front matter to change it. Nested directories organize files but do not change URLs. Two files with the same slug fail the build. Files named `_index.md` are ignored.
+Each file starts with TOML (`+++`) or YAML (`---`) front matter. With `{slug}` in the permalink, the slug is the file name, such as `hello-world` for `hello-world.md`, and nested directories organize files but do not change URLs. With `{path}`, the URL follows the directories, which suits documentation:
+
+```rust
+MarkdownCollection::new("docs").permalink("/docs/{path}/")
+// content/docs/cli/install.md  ->  /docs/cli/install/
+```
+
+`{path}` must be the last segment of the permalink. Set `slug` in the front matter to change the slug or the path. Two files with the same slug fail the build. Files named `_index.md` are ignored.
 
 A file named `index.md` is a page bundle. Its slug is the name of its directory, and the other files in the directory are published next to the page:
 
@@ -60,9 +67,9 @@ A file that does not match `Post` fails the build with the file name and the fie
 
 ## Markdown
 
-Markdown supports tables, strikethrough, task lists and footnotes. `StaticSiteConfig::smart_punctuation(true)` writes typographic quotes, dashes and ellipses. Raw HTML is escaped. Use `.raw_html(true)` only for files that you trust.
+Markdown supports tables, strikethrough, task lists, footnotes and GitHub alerts, such as `> [!NOTE]`. An alert becomes `<blockquote class="markdown-alert-note">`. `StaticSiteConfig::smart_punctuation(true)` writes typographic quotes, dashes and ellipses. Raw HTML is escaped. Use `.raw_html(true)` only for files that you trust.
 
-Each heading gets an `id` from its text, such as `id="getting-started"`. To set the `id`, write `## Getting started {#start}`. The headings are also in `page.toc`.
+Each heading gets an `id` from its text, as GitHub makes it: `## Getting started` gets `id="getting-started"`. To set the `id`, write `## Getting started {#start}`. The headings are also in `page.toc`.
 
 To highlight fenced code blocks, select themes. The colors are inline styles, so no style sheet is needed:
 
@@ -70,6 +77,8 @@ To highlight fenced code blocks, select themes. The colors are inline styles, so
 config.section_mut::<StaticSiteConfig>()
     .syntax_highlighting(Highlighting::light_dark("github-light", "github-dark"));
 ```
+
+A fence with a title, such as ```` ```rust title="src/lib.rs" ````, becomes a `<figure class="code-block">` with the title in a `<figcaption>`.
 
 `light_dark` uses the CSS function `light-dark()`, which follows the `color-scheme` of the page. Set it with `<meta name="color-scheme" content="light dark">` to follow the system, or with the CSS property `color-scheme` for a theme switch. Without a `color-scheme`, the light theme is used. Use `Highlighting::theme("github-dark")` for one theme. The theme names are the names of the [Shiki themes](https://shiki.style/themes).
 
@@ -79,7 +88,7 @@ An entry view receives:
 
 | Variable | Value |
 |---|---|
-| `page` | The entry: `title`, `description`, `permalink`, `date`, `updated`, `draft`, `tags`, `data`, `toc`, `word_count` and `reading_time` (minutes). |
+| `page` | The entry: `slug`, `title`, `description`, `permalink`, `date`, `updated`, `draft`, `tags`, `data`, `toc`, `word_count` and `reading_time` (minutes). |
 | `content` | The HTML of the body. |
 | `collection` | The name of the collection. |
 | `site` | `url` and `name`, from `APP_URL` and `APP_NAME`. |
@@ -108,5 +117,7 @@ A feed has the 20 newest entries that have a date, with their full content. Link
 ## Queries
 
 Use `Inject<ContentRepository>` in a handler to query `entries`, `find`, `tagged` or `all`. During a build, the handler receives the content of the build, with drafts if requested. Outside a build, the content is read on first use and kept until the process stops.
+
+`entry.markdown` is the Markdown source of the body, for example to publish each page as Markdown for AI agents.
 
 The `permalink` of an entry is its path in the application, such as `/blog/hello/`. The build adds the deployment prefix when it rewrites links.

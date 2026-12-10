@@ -259,6 +259,9 @@ pub struct MarkdownCollection {
     /// The source directory. The default is `content/<name>`.
     pub directory: PathBuf,
     /// The URL pattern of an entry. The default is `/<name>/{slug}/`.
+    ///
+    /// `{slug}` is the file name, such as `hello` for `content/blog/2026/hello.md`. `{path}` is
+    /// the path in the collection directory, such as `2026/hello`.
     pub permalink: String,
     /// The view for an entry. The default is `static::post`.
     pub template: String,
@@ -318,7 +321,12 @@ impl MarkdownCollection {
         self
     }
 
-    /// Sets the URL pattern of an entry. It must have `{slug}` as one full segment.
+    /// Sets the URL pattern of an entry, such as `/blog/{slug}/` or `/docs/{path}/`.
+    ///
+    /// `{slug}` is the file name without `.md`, and must be one full segment. `{path}` is the
+    /// path of the file in the collection directory without `.md`, such as `guides/install`, and
+    /// must be the last segment. For a file named `index.md`, both are the name or the path of its
+    /// directory. The `slug` field of the front matter replaces either.
     pub fn permalink(mut self, path: impl Into<String>) -> Self {
         self.permalink = path.into();
         self
@@ -356,6 +364,22 @@ impl MarkdownCollection {
         self
     }
 
+    /// Returns true if the permalink has `{path}`, so the URL of an entry follows its directory.
+    pub(crate) fn uses_path(&self) -> bool {
+        self.permalink.contains("{path}")
+    }
+
+    /// The URL path of the entry with `slug`.
+    pub(crate) fn entry_path(&self, slug: &str) -> String {
+        let placeholder = if self.uses_path() { "{path}" } else { "{slug}" };
+        self.permalink.replace(placeholder, slug)
+    }
+
+    /// Returns true if bundle files are published in the directory of an entry.
+    pub(crate) fn has_entry_directories(&self) -> bool {
+        self.permalink.ends_with("{slug}/") || self.permalink.ends_with("{path}/")
+    }
+
     fn validate(&self) -> Result<()> {
         let name = &self.name;
         if !valid_slug(name) {
@@ -364,14 +388,20 @@ impl MarkdownCollection {
             )));
         }
         ensure_relative(&self.directory)?;
-        if self.permalink.split('/').filter(|s| *s == "{slug}").count() != 1
-            || self.permalink.matches("{slug}").count() != 1
-        {
+        let segments: Vec<&str> = self.permalink.split('/').collect();
+        let count = |placeholder: &str| segments.iter().filter(|s| **s == placeholder).count();
+        let valid = match (count("{slug}"), count("{path}")) {
+            (1, 0) => true,
+            // `{path}` has slashes, so it must be the last segment.
+            (0, 1) => matches!(segments.as_slice(), [.., "{path}"] | [.., "{path}", ""]),
+            _ => false,
+        };
+        if !valid || self.permalink.matches('{').count() != 1 {
             return Err(BuildError::config(format!(
-                "permalink of collection {name} must have {{slug}} as exactly one segment"
+                "permalink of collection {name} must have {{slug}} as one segment, or {{path}} as the last segment"
             )));
         }
-        validate_url_path(&self.permalink.replace("{slug}", "example"))?;
+        validate_url_path(&self.entry_path("example"))?;
         if let Some((path, _)) = &self.index {
             validate_url_path(path)?;
         }
@@ -494,6 +524,18 @@ mod tests {
     }
 
     #[test]
+    fn path_permalinks_end_with_the_path() {
+        for permalink in ["/docs/{path}/", "/docs/{path}", "/{path}/"] {
+            let mut config = StaticSiteConfig::default();
+            config.collection(MarkdownCollection::new("docs").permalink(permalink));
+            assert!(config.validate().is_ok(), "{permalink}");
+        }
+        let docs = MarkdownCollection::new("docs").permalink("/docs/{path}/");
+        assert_eq!(docs.entry_path("cli/install"), "/docs/cli/install/");
+        assert!(docs.has_entry_directories());
+    }
+
+    #[test]
     fn listing_pages_have_paths_and_a_count() {
         let blog = MarkdownCollection::new("blog")
             .index("/blog/", "blog")
@@ -517,6 +559,9 @@ mod tests {
             MarkdownCollection::new("blog").permalink("/blog/"),
             MarkdownCollection::new("blog").permalink("/blog/post-{slug}/"),
             MarkdownCollection::new("blog").permalink("/{slug}/{slug}/"),
+            MarkdownCollection::new("blog").permalink("/{path}/{slug}/"),
+            MarkdownCollection::new("docs").permalink("/docs/{path}/more/"),
+            MarkdownCollection::new("docs").permalink("/docs/x{path}/"),
             MarkdownCollection::new("blog").permalink("blog/{slug}"),
             MarkdownCollection::new("blog").index("/blog?page=1", "blog"),
             MarkdownCollection::new("blog").feed("/feed"),

@@ -5,19 +5,24 @@
 //! deployment prefix. Each link to the site is rewritten to the published URL.
 use crate::{BuildError, Result, paths::published_path, site::SiteUrl};
 use lol_html::{RewriteStrSettings, element, rewrite_str};
-use std::cell::RefCell;
+use std::{cell::RefCell, collections::HashSet};
 use url::Url;
 
 /// The attributes that hold one URL.
 const URL_ATTRIBUTES: [&str; 4] = ["href", "src", "poster", "action"];
 
-/// The links of one page to other paths of the site.
+/// The links of one page to other paths of the site, and the ids that links can point to.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct PageLinks {
     /// Site paths from `<a href>`, such as `/about/`. These are pages that a crawl can export.
     pub anchors: Vec<String>,
     /// Site paths from all other links except form actions, such as `/css/site.css`.
     pub resources: Vec<String>,
+    /// The site path and the decoded fragment of each `<a href>` with a fragment, such as
+    /// `("/about/", "team")` for `/about#team`. A link such as `#team` has the path of the page.
+    pub fragments: Vec<(String, String)>,
+    /// The `id` attributes of the page, and the `name` attributes of its `<a>` elements.
+    pub ids: HashSet<String>,
 }
 
 #[derive(Clone, Copy)]
@@ -35,6 +40,8 @@ pub(crate) struct SiteLink {
     pub path: String,
     /// The value to write in the published page.
     pub published: String,
+    /// The decoded fragment, such as `team` for `/about#team`.
+    pub fragment: Option<String>,
 }
 
 /// The form of a rewritten link.
@@ -81,7 +88,12 @@ fn resolve_as(site: &SiteUrl, page: &str, link: &str, form: Form) -> Option<Site
         published.push('#');
         published.push_str(fragment);
     }
-    Some(SiteLink { path, published })
+    let fragment = url.fragment().map(decode);
+    Some(SiteLink {
+        path,
+        published,
+        fragment,
+    })
 }
 
 /// Rewrites the site links of the HTML page at the published path `page`, and returns the page
@@ -102,15 +114,40 @@ fn rewrite_as(site: &SiteUrl, page: &str, html: &str, form: Form) -> Result<(Str
     let links = RefCell::new(PageLinks::default());
     let publish = |link: &str, kind: Kind| {
         let resolved = resolve_as(site, page, link, form)?;
+        let mut links = links.borrow_mut();
         match kind {
-            Kind::Anchor => links.borrow_mut().anchors.push(resolved.path),
-            Kind::Resource => links.borrow_mut().resources.push(resolved.path),
+            Kind::Anchor => {
+                if let Some(fragment) = resolved.fragment {
+                    links.fragments.push((resolved.path.clone(), fragment));
+                }
+                links.anchors.push(resolved.path);
+            }
+            Kind::Resource => links.resources.push(resolved.path),
             Kind::Action => {}
         }
         Some(resolved.published)
     };
     let handler = element!("*", |element| {
         let tag = element.tag_name();
+        if let Some(id) = element.get_attribute("id") {
+            links.borrow_mut().ids.insert(id);
+        }
+        if tag == "a" {
+            if let Some(name) = element.get_attribute("name") {
+                links.borrow_mut().ids.insert(name);
+            }
+            if let Some(fragment) = element
+                .get_attribute("href")
+                .as_deref()
+                .and_then(|href| href.strip_prefix('#'))
+                && !fragment.is_empty()
+            {
+                links
+                    .borrow_mut()
+                    .fragments
+                    .push((page.to_owned(), decode(fragment)));
+            }
+        }
         for name in URL_ATTRIBUTES {
             let Some(value) = element.get_attribute(name) else {
                 continue;
@@ -156,6 +193,12 @@ fn rewrite_as(site: &SiteUrl, page: &str, html: &str, form: Form) -> Result<(Str
         reason: crate::RenderFailure::Body(format!("HTML could not be parsed: {error}")),
     })?;
     Ok((html, links.into_inner()))
+}
+
+fn decode(fragment: &str) -> String {
+    percent_encoding::percent_decode_str(fragment)
+        .decode_utf8_lossy()
+        .into_owned()
 }
 
 /// Builds the page that is published for a route that redirects to the published URL `location`.
@@ -290,6 +333,10 @@ mod tests {
         }
         assert_eq!(links.anchors, ["/about/"]);
         assert_eq!(
+            links.fragments,
+            [("/blog/post/".to_owned(), "top".to_owned())]
+        );
+        assert_eq!(
             links.resources,
             [
                 "/css/site.css",
@@ -299,6 +346,23 @@ mod tests {
                 "/img/a.png",
                 "/img/a@2x.png",
                 "/img/p.jpg",
+            ]
+        );
+    }
+
+    #[test]
+    fn collects_ids_and_fragment_links() {
+        let html = r##"<h2 id="intro">I</h2><a name="old"></a><a href="#intro">a</a> <a href="/guide#caf%C3%A9">b</a> <a href="#">c</a> <img id="pic" src="/x.png#y">"##;
+        let (_, links) = rewrite(&site("https://example.com"), "/page/", html).unwrap();
+        assert_eq!(
+            links.ids,
+            HashSet::from(["intro".to_owned(), "old".to_owned(), "pic".to_owned()])
+        );
+        assert_eq!(
+            links.fragments,
+            [
+                ("/page/".to_owned(), "intro".to_owned()),
+                ("/guide/".to_owned(), "caf\u{e9}".to_owned()),
             ]
         );
     }

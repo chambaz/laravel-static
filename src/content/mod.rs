@@ -52,6 +52,9 @@ pub struct ContentEntry {
     pub reading_time: usize,
     #[serde(skip_serializing)]
     pub body_html: String,
+    /// The Markdown source of the body, without the front matter.
+    #[serde(skip_serializing)]
+    pub markdown: String,
     #[serde(skip_serializing)]
     pub source_path: PathBuf,
     /// The files next to `index.md` in a page bundle, such as images.
@@ -112,7 +115,8 @@ impl ContentRepository {
                 {
                     continue;
                 }
-                let entry = read_entry(file.path(), collection, markdown(collection), today)?;
+                let entry =
+                    read_entry(&root, file.path(), collection, markdown(collection), today)?;
                 if !slugs.insert(entry.slug.clone()) {
                     return Err(BuildError::content(
                         file.path(),
@@ -169,11 +173,12 @@ impl ContentRepository {
     }
 }
 
-/// Reads one Markdown file.
+/// Reads one Markdown file of the collection directory `root`.
 ///
 /// A file named `index.md` is a page bundle: its slug is the name of its directory, and the other
 /// files in the directory are its assets.
 fn read_entry(
+    root: &Path,
     path: &Path,
     collection: &MarkdownCollection,
     markdown: Markdown<'_>,
@@ -185,28 +190,42 @@ fn read_entry(
         return Err(BuildError::content(path, "empty title"));
     }
     let bundle = path.file_name().is_some_and(|name| name == "index.md");
-    let name = if bundle {
-        path.parent().and_then(Path::file_name)
+    // The path of the page in the collection: `guides/install.md` and `guides/install/index.md`
+    // are both `guides/install`.
+    let page = if bundle {
+        path.parent().map(Path::to_path_buf)
     } else {
-        path.file_stem()
+        Some(path.with_extension(""))
     };
+    let page = page
+        .as_deref()
+        .and_then(|page| page.strip_prefix(root).ok())
+        .map(Path::to_path_buf)
+        .unwrap_or_default();
+    let segments: Vec<String> = page
+        .components()
+        .map(|segment| segment.as_os_str().to_string_lossy().slug())
+        .collect();
     let slug = match matter.slug {
         Some(slug) => slug,
-        None => name
-            .map(|name| name.to_string_lossy().slug())
-            .unwrap_or_default(),
+        None if collection.uses_path() => segments.join("/"),
+        None => segments.last().cloned().unwrap_or_default(),
     };
-    if !valid_slug(&slug) {
+    let valid = match collection.uses_path() {
+        true => slug.split('/').all(valid_slug),
+        false => valid_slug(&slug),
+    };
+    if !valid {
         return Err(BuildError::content(path, format!("invalid slug {slug:?}")));
     }
-    let (permalink, _) = output_path(&collection.permalink.replace("{slug}", &slug))?;
+    let (permalink, _) = output_path(&collection.entry_path(&slug))?;
     let data =
         (collection.data_type.parse)(matter.data).map_err(|e| BuildError::content(path, e))?;
     let assets = if bundle { bundle_assets(path)? } else { vec![] };
-    if !assets.is_empty() && !collection.permalink.ends_with("{slug}/") {
+    if !assets.is_empty() && !collection.has_entry_directories() {
         return Err(BuildError::content(
             path,
-            "a page bundle with files needs a permalink that ends in {slug}/",
+            "a page bundle with files needs a permalink that ends in {slug}/ or {path}/",
         ));
     }
     let document = markdown.render(body)?;
@@ -228,6 +247,7 @@ fn read_entry(
         word_count: document.words,
         toc: document.headings,
         body_html: document.html,
+        markdown: body.to_owned(),
         source_path: path.to_owned(),
         assets,
     })
@@ -434,6 +454,53 @@ mod tests {
         assert_eq!(essay.word_count, 5, "with the image text");
         assert_eq!(essay.reading_time, 1);
         assert!(repo.find("blog", "notes").is_some());
+    }
+
+    #[test]
+    fn path_collections_take_the_url_from_the_directory() {
+        let (temp, mut config) = site(&[
+            ("content/docs/intro.md", "---\ntitle: Intro\n---\nHello"),
+            (
+                "content/docs/CLI/Install Guide.md",
+                "---\ntitle: Install\n---\n",
+            ),
+            (
+                "content/docs/contracts/reference/index.md",
+                "---\ntitle: Reference\n---\n",
+            ),
+            (
+                "content/docs/contracts/storage.md",
+                "---\ntitle: Storage\nslug: contracts/state\n---\n",
+            ),
+        ]);
+        config.collections[0] = MarkdownCollection::new("docs").permalink("/docs/{path}/");
+        let repo = ContentRepository::discover(temp.path(), &config, false).unwrap();
+        let mut permalinks: Vec<_> = repo.all().iter().map(|e| e.permalink.as_str()).collect();
+        permalinks.sort_unstable();
+        assert_eq!(
+            permalinks,
+            [
+                "/docs/cli/install-guide/",
+                "/docs/contracts/reference/",
+                "/docs/contracts/state/",
+                "/docs/intro/",
+            ]
+        );
+        assert_eq!(repo.find("docs", "intro").unwrap().markdown, "Hello");
+        assert!(repo.find("docs", "contracts/reference").is_some());
+    }
+
+    #[test]
+    fn a_path_collection_rejects_an_index_at_its_root() {
+        let (temp, mut config) = site(&[("content/docs/index.md", "---\ntitle: Home\n---\n")]);
+        config.collections[0] = MarkdownCollection::new("docs").permalink("/docs/{path}/");
+        let error = ContentRepository::discover(temp.path(), &config, false)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("index.md") && error.contains("invalid slug"),
+            "{error}"
+        );
     }
 
     #[test]

@@ -373,7 +373,7 @@ fn site(base: &Path, url: &str, configure: fn(&mut StaticSiteConfig)) -> Applica
                     )
                 });
                 r.get("/about", || async {
-                    Html::raw(r#"<a href="/">Home</a> <a href="../team">Team</a> <a href="/about?tab=2#top">Tab</a>"#)
+                    Html::raw(r##"<h2 id="intro">Intro</h2><a href="/">Home</a> <a href="../team">Team</a> <a href="/about?tab=2#top">Tab</a> <a href="#intro">Intro</a> <a href="/about#missing">Missing</a>"##)
                 });
                 r.get("/team", || async { Html::raw("<h1>Team</h1>") });
                 r.get("/lonely", || async { Html::raw(r#"<a href="/nowhere">Nowhere</a>"#) });
@@ -459,7 +459,8 @@ async fn links_are_rewritten_for_the_prefix_and_broken_links_are_reported() {
         [
             ("/files/guide.pdf", "/"),
             ("/old/", "/"),
-            ("/team/", "/about/")
+            ("/team/", "/about/"),
+            ("/about/#missing", "/about/"),
         ]
     );
 }
@@ -493,7 +494,12 @@ async fn a_crawl_exports_linked_pages_and_fails_on_a_broken_link() {
             ("/team/", "crawled".to_owned()),
         ]
     );
-    assert!(report.broken_links.is_empty(), "{:?}", report.broken_links);
+    let broken: Vec<_> = report
+        .broken_links
+        .iter()
+        .map(|l| l.path.as_str())
+        .collect();
+    assert_eq!(broken, ["/about/#missing"], "only the missing heading");
 
     let app = site(t.path(), "https://example.com", |c| {
         c.route("/lonely").crawl(true);
@@ -781,5 +787,71 @@ async fn site_drafts_shows_drafts_in_the_server_only() {
             .targets
             .iter()
             .all(|t| t.canonical_path != "/blog/draft/")
+    );
+}
+
+#[tokio::test]
+async fn path_collections_serve_nested_pages_and_bundle_files() {
+    let t = tempfile::tempdir().unwrap();
+    for (path, content) in [
+        (
+            "content/docs/cli/install.md",
+            "---\ntitle: Install\n---\nSee [the map](/docs/guides/map/).",
+        ),
+        (
+            "content/docs/guides/map/index.md",
+            "---\ntitle: Map\n---\n![Map](map.png)",
+        ),
+        ("content/docs/guides/map/map.png", "png"),
+    ] {
+        let path = t.path().join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+    let app = Application::configure()
+        .for_testing(t.path())
+        .with_env("APP_URL", "https://example.com")
+        .with_providers(|p| {
+            p.add(StaticSiteServiceProvider);
+        })
+        .with_config(|c, _| {
+            c.section_mut::<StaticSiteConfig>().collection(
+                MarkdownCollection::new("docs")
+                    .permalink("/docs/{path}/")
+                    .index("/docs/", "static::collection"),
+            );
+        })
+        .create();
+    app.get("/docs/cli/install/").await.assert_ok();
+    app.get("/docs/cli/install").await.assert_ok();
+    app.get("/docs/guides/map/map.png")
+        .await
+        .assert_ok()
+        .assert_header("content-type", "image/png");
+    app.get("/docs/guides/missing/").await.assert_status(404);
+    app.get("/docs/").await.assert_ok();
+
+    let report = BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    let paths: Vec<_> = report
+        .targets
+        .iter()
+        .map(|t| t.canonical_path.as_str())
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            "/docs/",
+            "/docs/cli/install/",
+            "/docs/guides/map/",
+            "/docs/guides/map/map.png"
+        ]
+    );
+    assert!(report.broken_links.is_empty(), "{:?}", report.broken_links);
+    assert!(
+        read(t.path(), "_site/docs/guides/map/index.html")
+            .contains(r#"src="/docs/guides/map/map.png""#)
     );
 }

@@ -144,15 +144,28 @@ impl ServiceProvider for StaticSiteServiceProvider {
 
 /// Registers the entry, bundle file, listing and feed routes of a collection.
 fn register_collection(route: &mut laravel::routing::Router, collection: Arc<MarkdownCollection>) {
-    let entries = Arc::clone(&collection);
-    route.get(
-        &collection.permalink,
-        move |Params(slug): Params<String>, repository: Inject<ContentRepository>| {
-            let collection = Arc::clone(&entries);
-            async move { entry(&collection, &repository, &slug) }
-        },
-    );
-    if collection.permalink.ends_with("{slug}/") {
+    if collection.uses_path() {
+        // `{path}` has slashes, so one wildcard route serves the entries and their bundle files.
+        let prefix = collection.permalink.split("{path}").next().unwrap_or("/");
+        let entries = Arc::clone(&collection);
+        route.get(
+            &format!("{prefix}{{*path}}"),
+            move |Params(path): Params<String>, repository: Inject<ContentRepository>| {
+                let collection = Arc::clone(&entries);
+                async move { path_entry(&collection, &repository, &path).await }
+            },
+        );
+    } else {
+        let entries = Arc::clone(&collection);
+        route.get(
+            &collection.permalink,
+            move |Params(slug): Params<String>, repository: Inject<ContentRepository>| {
+                let collection = Arc::clone(&entries);
+                async move { entry(&collection, &repository, &slug) }
+            },
+        );
+    }
+    if !collection.uses_path() && collection.has_entry_directories() {
         let files = Arc::clone(&collection);
         route.get(
             &format!("{}{{file}}", collection.permalink),
@@ -220,6 +233,22 @@ fn entry(
     let page = find(collection, repository, slug)?;
     let data = data! { page => page, collection => &collection.name, site => site_data() };
     Ok(view(&page.template, data).with_html("content", Html::raw(page.body_html.clone())))
+}
+
+/// Serves the entry at `path`, or the bundle file at `path`, such as `guides/install/map.png`.
+async fn path_entry(
+    collection: &MarkdownCollection,
+    repository: &ContentRepository,
+    path: &str,
+) -> laravel::Result<Response> {
+    let path = path.trim_end_matches('/');
+    if repository.find(&collection.name, path).is_some() {
+        return Ok(entry(collection, repository, path)?.into_response());
+    }
+    match path.rsplit_once('/') {
+        Some((slug, file)) => bundle_file(collection, repository, slug, file).await,
+        None => Err(laravel::abort(404)),
+    }
 }
 
 async fn bundle_file(

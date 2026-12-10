@@ -11,7 +11,7 @@ use crate::{
 use laravel::Application;
 use serde::Serialize;
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -152,6 +152,7 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     // Collection handlers and injected repositories read this snapshot during the requests.
     let rendering = render_pages(app, config, &site, targets, &mut outputs, staging);
     let (targets, links) = crate::provider::with_snapshot(content.clone(), rendering).await?;
+    let broken_fragments = links.broken_fragments();
     run_tasks(BuildStage::AfterRender, &targets)?;
 
     for asset in &assets {
@@ -163,13 +164,15 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     }
     run_tasks(BuildStage::BeforePublish, &targets)?;
 
-    let broken_links = links
+    let mut broken_links: Vec<BrokenLink> = links
+        .paths
         .into_iter()
         .filter(|(path, _)| {
             output_path(path).is_ok_and(|(_, output)| !staging.join(output).exists())
         })
         .map(|(path, linked_from)| BrokenLink { path, linked_from })
         .collect();
+    broken_links.extend(broken_fragments);
     let manifest = serde_json::json!({
         "schema_version": SCHEMA_VERSION,
         "generator": GENERATOR,
@@ -194,8 +197,38 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     })
 }
 
-/// Site paths that exported pages link to, each with the first page that links to it.
-type SiteLinks = BTreeMap<String, String>;
+/// The links of all exported pages.
+#[derive(Default)]
+struct SiteLinks {
+    /// Each site path that a page links to, and the first page that links to it.
+    paths: BTreeMap<String, String>,
+    /// Each site path and fragment that a page links to, and the first page that links to it.
+    fragments: BTreeMap<(String, String), String>,
+    /// The ids of each HTML page, by its published path.
+    ids: HashMap<String, HashSet<String>>,
+}
+
+impl SiteLinks {
+    /// Links to an HTML page of the site whose fragment is not an id of that page.
+    ///
+    /// `#top` needs no id: browsers go to the top of the page.
+    fn broken_fragments(&self) -> Vec<BrokenLink> {
+        self.fragments
+            .iter()
+            .filter(|((path, fragment), _)| {
+                !fragment.eq_ignore_ascii_case("top")
+                    && self
+                        .ids
+                        .get(path)
+                        .is_some_and(|ids| !ids.contains(fragment))
+            })
+            .map(|((path, fragment), linked_from)| BrokenLink {
+                path: format!("{path}#{fragment}"),
+                linked_from: linked_from.clone(),
+            })
+            .collect()
+    }
+}
 
 /// Renders every target of the plan, and every page that a crawl finds, into `staging`.
 ///
@@ -210,7 +243,7 @@ async fn render_pages(
 ) -> Result<(Vec<ExportTarget>, SiteLinks)> {
     let mut targets = Vec::with_capacity(planned.len());
     let mut queue = VecDeque::from(planned);
-    let mut site_links = SiteLinks::new();
+    let mut site_links = SiteLinks::default();
     while let Some(mut target) = queue.pop_front() {
         let rendered = export::render(app, site, &target, config)
             .await
@@ -226,6 +259,15 @@ async fn render_pages(
             Rendered::File(bytes) => (bytes, vec![], vec![]),
             Rendered::Page(html) => {
                 let (html, links) = links::rewrite(site, &target.canonical_path, &html)?;
+                for (path, fragment) in links.fragments {
+                    site_links
+                        .fragments
+                        .entry((path, fragment))
+                        .or_insert_with(|| target.canonical_path.clone());
+                }
+                site_links
+                    .ids
+                    .insert(target.canonical_path.clone(), links.ids);
                 (html.into_bytes(), links.anchors, links.resources)
             }
             Rendered::Redirect(location) => {
@@ -256,6 +298,7 @@ async fn render_pages(
         }
         for path in anchors.into_iter().chain(resources) {
             site_links
+                .paths
                 .entry(path)
                 .or_insert_with(|| target.canonical_path.clone());
         }

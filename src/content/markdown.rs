@@ -1,7 +1,6 @@
 //! Markdown to HTML conversion.
 use super::Highlighting;
 use crate::Result;
-use laravel::str::Str;
 use pulldown_cmark::{CodeBlockKind, CowStr, Event, Options, Parser, Tag, TagEnd, html};
 use serde::Serialize;
 use std::collections::HashSet;
@@ -57,13 +56,13 @@ impl Markdown<'_> {
             | Options::ENABLE_STRIKETHROUGH
             | Options::ENABLE_TASKLISTS
             | Options::ENABLE_FOOTNOTES
-            | Options::ENABLE_HEADING_ATTRIBUTES;
+            | Options::ENABLE_HEADING_ATTRIBUTES
+            | Options::ENABLE_GFM;
         options.set(Options::ENABLE_SMART_PUNCTUATION, self.smart_punctuation);
         let mut events = Parser::new_ext(markdown, options).map(|event| self.sanitize(event));
         let mut document = Document::default();
         let mut ids = HashSet::new();
         let mut output = Vec::new();
-        let mut in_code = false;
         while let Some(event) = events.next() {
             match event {
                 Event::Start(Tag::Heading {
@@ -85,7 +84,7 @@ impl Markdown<'_> {
                     document.words += count_words(&title);
                     let id = match id {
                         Some(id) => id.to_string(),
-                        None => unique_id(&title.slug(), &ids),
+                        None => unique_id(&heading_id(&title), &ids),
                     };
                     ids.insert(id.clone());
                     document.headings.push(Heading {
@@ -102,38 +101,24 @@ impl Markdown<'_> {
                     output.extend(inner);
                     output.push(Event::End(TagEnd::Heading(level)));
                 }
-                Event::Start(Tag::CodeBlock(kind)) => match self.highlighting {
-                    Some(highlighting) => {
-                        let language = match &kind {
-                            CodeBlockKind::Fenced(info) => {
-                                info.split([',', ' ']).next().unwrap_or("").to_owned()
-                            }
-                            CodeBlockKind::Indented => String::new(),
-                        };
-                        let mut code = String::new();
-                        for event in events.by_ref() {
-                            match event {
-                                Event::End(TagEnd::CodeBlock) => break,
-                                Event::Text(text) => code.push_str(&text),
-                                _ => {}
-                            }
+                Event::Start(Tag::CodeBlock(kind)) => {
+                    let mut code = String::new();
+                    for event in events.by_ref() {
+                        match event {
+                            Event::End(TagEnd::CodeBlock) => break,
+                            Event::Text(text) => code.push_str(&text),
+                            _ => {}
                         }
-                        let html = highlighting.render(&code, &language)?;
-                        output.push(Event::Html(html.into()));
                     }
-                    None => {
-                        in_code = true;
-                        output.push(Event::Start(Tag::CodeBlock(kind)));
-                    }
-                },
-                Event::End(TagEnd::CodeBlock) => {
-                    in_code = false;
-                    output.push(event);
+                    let fence = match &kind {
+                        CodeBlockKind::Fenced(info) => Fence::parse(info),
+                        CodeBlockKind::Indented => Fence::default(),
+                    };
+                    let html = self.code_block(&code, &fence)?;
+                    output.push(Event::Html(html.into()));
                 }
                 Event::Text(ref text) => {
-                    if !in_code {
-                        document.words += count_words(text);
-                    }
+                    document.words += count_words(text);
                     output.push(event);
                 }
                 event => output.push(event),
@@ -141,6 +126,29 @@ impl Markdown<'_> {
         }
         html::push_html(&mut document.html, output.into_iter());
         Ok(document)
+    }
+
+    /// Renders a code block, highlighted if highlighting is on, in a `<figure>` with a caption if
+    /// the fence has a title.
+    fn code_block(&self, code: &str, fence: &Fence) -> Result<String> {
+        let block = match self.highlighting {
+            Some(highlighting) => highlighting.render(code, &fence.language)?,
+            None if fence.language.is_empty() => {
+                format!("<pre><code>{}</code></pre>\n", escape_html(code))
+            }
+            None => format!(
+                "<pre><code class=\"language-{}\">{}</code></pre>\n",
+                escape_html(&fence.language),
+                escape_html(code)
+            ),
+        };
+        Ok(match &fence.title {
+            Some(title) => format!(
+                "<figure class=\"code-block\"><figcaption>{}</figcaption>{block}</figure>\n",
+                escape_html(title)
+            ),
+            None => block,
+        })
     }
 
     /// Escapes raw HTML unless it is allowed, and replaces unsafe link and image URLs.
@@ -172,6 +180,47 @@ impl Markdown<'_> {
             other => other,
         }
     }
+}
+
+/// The language and the title of a code fence, such as ```` ```rust title="src/lib.rs" ````.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Fence {
+    language: String,
+    title: Option<String>,
+}
+
+impl Fence {
+    fn parse(info: &str) -> Self {
+        let language = info.split([',', ' ', '{']).next().unwrap_or("").to_owned();
+        let title = info.find("title=").and_then(|start| {
+            let rest = &info[start + "title=".len()..];
+            let quote = rest.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+            let rest = &rest[1..];
+            rest.find(quote).map(|end| rest[..end].to_owned())
+        });
+        Self { language, title }
+    }
+}
+
+fn escape_html(text: &str) -> String {
+    let mut output = String::with_capacity(text.len());
+    pulldown_cmark_escape::escape_html(&mut output, text).unwrap_or_default();
+    output
+}
+
+/// Returns the `id` of a heading, as GitHub makes it: lowercase letters, digits, `-` and `_`, with
+/// a `-` for each space and no other characters. `Map<K, V>` becomes `mapk-v`.
+fn heading_id(title: &str) -> String {
+    title
+        .trim()
+        .to_lowercase()
+        .chars()
+        .filter_map(|c| match c {
+            ' ' => Some('-'),
+            c if c.is_alphanumeric() || c == '-' || c == '_' => Some(c),
+            _ => None,
+        })
+        .collect()
 }
 
 /// Returns `id`, or `id-1`, `id-2` and so on if it is in use. An empty `id` becomes `section`.
@@ -281,6 +330,12 @@ mod tests {
                 "section"
             ]
         );
+        let ids = render("## Map\\<K, V\\>\n\n## Use `thruput deploy` (v2.0)\n\n## Café_au lait")
+            .headings
+            .into_iter()
+            .map(|h| h.id)
+            .collect::<Vec<_>>();
+        assert_eq!(ids, ["mapk-v", "use-thruput-deploy-v20", "café_au-lait"]);
         assert_eq!(document.headings[1].title, "Install cargo");
         assert_eq!(document.headings[3].level, 3);
         assert!(
@@ -316,11 +371,40 @@ mod tests {
     }
 
     #[test]
+    fn fence_titles_become_captions() {
+        assert_eq!(
+            Fence::parse(r#"tsx title="src/main.tsx" {1-3}"#),
+            Fence {
+                language: "tsx".into(),
+                title: Some("src/main.tsx".into())
+            }
+        );
+        assert_eq!(Fence::parse("title='a b'").title.as_deref(), Some("a b"));
+        assert_eq!(Fence::parse("rust title=unquoted").title, None);
+        let html = render("```ts title=\"a <b>.ts\"\nlet x = 1;\n```").html;
+        assert!(html.starts_with(r#"<figure class="code-block"><figcaption>a &lt;b&gt;.ts</figcaption><pre><code class="language-ts">"#), "{html}");
+        assert!(html.trim_end().ends_with("</figure>"), "{html}");
+    }
+
+    #[test]
+    fn github_alerts_become_classed_blockquotes() {
+        let html = render("> [!NOTE]\n> Read this.").html;
+        assert!(
+            html.contains(r#"<blockquote class="markdown-alert-note">"#),
+            "{html}"
+        );
+    }
+
+    #[test]
     fn highlights_fenced_code_blocks_when_enabled() {
         let source = "```rust,linenos\nfn main() {}\n```\n\n```\n<b>\n```";
         let plain = render(source).html;
         assert!(
-            plain.contains(r#"<code class="language-rust,linenos">"#),
+            plain.contains(r#"<pre><code class="language-rust">fn main() {}"#),
+            "{plain}"
+        );
+        assert!(
+            plain.contains("<pre><code>&lt;b&gt;\n</code></pre>"),
             "{plain}"
         );
         let theme = Highlighting::theme("github-dark");
