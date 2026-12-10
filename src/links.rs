@@ -37,21 +37,36 @@ pub(crate) struct SiteLink {
     pub published: String,
 }
 
-/// Resolves `link` from the page at `request_path`. Returns `None` for a link to another site,
-/// for a link without a path, such as `#top`, and for a scheme such as `mailto:`.
-pub(crate) fn resolve(site: &SiteUrl, request_path: &str, link: &str) -> Option<SiteLink> {
+/// The form of a rewritten link.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Form {
+    /// An absolute link stays absolute, and a relative link becomes a path.
+    Keep,
+    /// Every link becomes an absolute URL.
+    Absolute,
+}
+
+/// Resolves `link` from the page at the published path `page`, such as `/blog/post/`.
+///
+/// Returns `None` for a link to another site, for a link without a path, such as `#top`, and
+/// for a scheme such as `mailto:`.
+pub(crate) fn resolve(site: &SiteUrl, page: &str, link: &str) -> Option<SiteLink> {
+    resolve_as(site, page, link, Form::Keep)
+}
+
+fn resolve_as(site: &SiteUrl, page: &str, link: &str, form: Form) -> Option<SiteLink> {
     let link = link.trim();
     if link.is_empty() || link.starts_with(['#', '?']) {
         return None;
     }
-    let base = Url::parse(&format!("{}{request_path}", site.origin())).ok()?;
+    let base = Url::parse(&format!("{}{page}", site.origin())).ok()?;
     let url = base.join(link).ok()?;
     if url.origin() != base.origin() {
         return None;
     }
     let path = published_path(url.path());
     let is_absolute = link.starts_with("//") || Url::parse(link).is_ok();
-    let mut published = if is_absolute {
+    let mut published = if is_absolute || form == Form::Absolute {
         site.origin()
     } else {
         String::new()
@@ -69,18 +84,24 @@ pub(crate) fn resolve(site: &SiteUrl, request_path: &str, link: &str) -> Option<
     Some(SiteLink { path, published })
 }
 
-/// Rewrites the site links of an HTML page and returns the page with its links.
+/// Rewrites the site links of the HTML page at the published path `page`, and returns the page
+/// with its links.
 ///
 /// The attributes `href`, `src`, `poster`, `action` and `srcset` of all elements are rewritten.
 /// The `content` of a `<meta>` element is rewritten if it is an absolute URL of the site.
-pub(crate) fn rewrite(
-    site: &SiteUrl,
-    request_path: &str,
-    html: &str,
-) -> Result<(String, PageLinks)> {
+pub(crate) fn rewrite(site: &SiteUrl, page: &str, html: &str) -> Result<(String, PageLinks)> {
+    rewrite_as(site, page, html, Form::Keep)
+}
+
+/// Rewrites the site links of an HTML fragment to absolute URLs, for use outside the site.
+pub(crate) fn absolutize(site: &SiteUrl, page: &str, html: &str) -> Result<String> {
+    Ok(rewrite_as(site, page, html, Form::Absolute)?.0)
+}
+
+fn rewrite_as(site: &SiteUrl, page: &str, html: &str, form: Form) -> Result<(String, PageLinks)> {
     let links = RefCell::new(PageLinks::default());
     let publish = |link: &str, kind: Kind| {
-        let resolved = resolve(site, request_path, link)?;
+        let resolved = resolve_as(site, page, link, form)?;
         match kind {
             Kind::Anchor => links.borrow_mut().anchors.push(resolved.path),
             Kind::Resource => links.borrow_mut().resources.push(resolved.path),
@@ -130,7 +151,7 @@ pub(crate) fn rewrite(
     });
     let settings = RewriteStrSettings::new().append_element_content_handler(handler);
     let html = rewrite_str(html, settings).map_err(|error| BuildError::Render {
-        path: request_path.to_owned(),
+        path: page.to_owned(),
         linked_from: None,
         reason: crate::RenderFailure::Body(format!("HTML could not be parsed: {error}")),
     })?;
@@ -193,19 +214,29 @@ mod tests {
     }
 
     #[test]
-    fn relative_links_resolve_from_the_application_path() {
+    fn relative_links_resolve_from_the_published_path() {
         let site = "https://example.com/docs";
+        for (link, expected) in [
+            ("other", "/docs/blog/post/other/"),
+            ("../about", "/docs/blog/about/"),
+            ("image.png", "/docs/blog/post/image.png"),
+            ("./", "/docs/blog/post/"),
+        ] {
+            assert_eq!(
+                published(site, "/blog/post/", link).as_deref(),
+                Some(expected),
+                "{link}"
+            );
+        }
+    }
+
+    #[test]
+    fn absolutize_makes_every_site_link_absolute() {
+        let html = r##"<a href="/about">A</a> <img src="photo.jpg"> <a href="#note">N</a> <a href="https://other.example/">O</a>"##;
+        let output = absolutize(&site("https://example.com/docs"), "/blog/post/", html).unwrap();
         assert_eq!(
-            published(site, "/blog/post", "other").as_deref(),
-            Some("/docs/blog/other/")
-        );
-        assert_eq!(
-            published(site, "/blog/post", "../about").as_deref(),
-            Some("/docs/about/")
-        );
-        assert_eq!(
-            published(site, "/blog/post", "image.png").as_deref(),
-            Some("/docs/blog/image.png")
+            output,
+            r##"<a href="https://example.com/docs/about/">A</a> <img src="https://example.com/docs/blog/post/photo.jpg"> <a href="#note">N</a> <a href="https://other.example/">O</a>"##
         );
     }
 
@@ -241,7 +272,7 @@ mod tests {
 <form action="/search"></form>
 </body></html>"##;
         let (output, links) =
-            rewrite(&site("https://example.com/docs"), "/blog/post", html).unwrap();
+            rewrite(&site("https://example.com/docs"), "/blog/post/", html).unwrap();
         for expected in [
             r#"href="/docs/css/site.css""#,
             r#"<link rel="canonical" href="https://example.com/docs/blog/post/">"#,

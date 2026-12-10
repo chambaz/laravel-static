@@ -1,14 +1,235 @@
-//! The sitemap and the RSS feeds.
+//! The sitemap and the RSS and Atom feeds.
 use crate::{
-    ContentEntry, ContentRepository, ExportTarget, MarkdownCollection,
+    ContentEntry, ContentRepository, ExportTarget, MarkdownCollection, Result,
     export::NOT_FOUND_PAGE,
+    links,
     paths::{is_page, output_path},
     site::SiteUrl,
 };
+use chrono::{Local, NaiveDate};
 use std::{collections::HashMap, fmt::Write};
 
-/// The maximum number of items in one RSS feed.
-const FEED_ITEMS: usize = 20;
+/// The maximum number of entries in one feed.
+const FEED_ENTRIES: usize = 20;
+
+/// A feed of the newest entries of a collection.
+///
+/// Each item has the title, the description and the full content of an entry. Entries without a
+/// date are left out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Feed {
+    pub(crate) path: String,
+    format: Format,
+    title: Option<String>,
+    description: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Format {
+    Rss,
+    Atom,
+}
+
+impl Feed {
+    /// An RSS 2.0 feed at `path`, such as `/rss.xml`.
+    pub fn rss(path: impl Into<String>) -> Self {
+        Self::new(path.into(), Format::Rss)
+    }
+
+    /// An Atom feed at `path`, such as `/atom.xml`.
+    pub fn atom(path: impl Into<String>) -> Self {
+        Self::new(path.into(), Format::Atom)
+    }
+
+    fn new(path: String, format: Format) -> Self {
+        Self {
+            path,
+            format,
+            title: None,
+            description: None,
+        }
+    }
+
+    /// Sets the title of the feed. The default is `APP_NAME`.
+    pub fn title(mut self, title: impl Into<String>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+
+    /// Sets the description of the feed. The default is the title.
+    pub fn description(mut self, description: impl Into<String>) -> Self {
+        self.description = Some(description.into());
+        self
+    }
+
+    pub(crate) fn content_type(&self) -> &'static str {
+        match self.format {
+            Format::Rss => "application/rss+xml; charset=utf-8",
+            Format::Atom => "application/atom+xml; charset=utf-8",
+        }
+    }
+
+    /// Builds the feed of a collection.
+    pub(crate) fn render(
+        &self,
+        site: &SiteUrl,
+        app_name: &str,
+        collection: &MarkdownCollection,
+        content: &ContentRepository,
+    ) -> Result<String> {
+        let title = self.title.as_deref().unwrap_or(app_name);
+        let description = self.description.as_deref().unwrap_or(title);
+        let home = collection
+            .index
+            .as_ref()
+            .and_then(|(path, _)| output_path(path).ok())
+            .map_or_else(|| "/".to_owned(), |(canonical, _)| canonical);
+        let entries: Vec<_> = content
+            .entries(&collection.name)
+            .into_iter()
+            .filter(|entry| !entry.draft)
+            .filter_map(|entry| Some((entry, entry.date?)))
+            .take(FEED_ENTRIES)
+            .collect();
+        let feed = FeedInfo {
+            title: &escape(title),
+            description: &escape(description),
+            home: &escape(&site.absolute(&home)),
+            url: &escape(&site.absolute(&self.path)),
+        };
+        let mut xml = String::new();
+        match self.format {
+            Format::Rss => {
+                rss_header(&mut xml, &feed);
+                for (entry, date) in entries {
+                    rss_item(&mut xml, site, entry, date)?;
+                }
+                xml.push_str("</channel></rss>");
+            }
+            Format::Atom => {
+                let updated = entries
+                    .iter()
+                    .map(|(entry, date)| entry.updated.unwrap_or(*date))
+                    .max()
+                    .unwrap_or_else(|| Local::now().date_naive());
+                atom_header(&mut xml, &feed, updated);
+                for (entry, date) in entries {
+                    atom_entry(&mut xml, site, entry, date)?;
+                }
+                xml.push_str("</feed>");
+            }
+        }
+        Ok(xml)
+    }
+}
+
+impl From<&str> for Feed {
+    /// An RSS feed at the path.
+    fn from(path: &str) -> Self {
+        Self::rss(path)
+    }
+}
+
+impl From<String> for Feed {
+    /// An RSS feed at the path.
+    fn from(path: String) -> Self {
+        Self::rss(path)
+    }
+}
+
+/// The escaped values of the feed header.
+struct FeedInfo<'a> {
+    title: &'a str,
+    description: &'a str,
+    home: &'a str,
+    url: &'a str,
+}
+
+/// The escaped values of one entry.
+struct Item {
+    title: String,
+    description: String,
+    link: String,
+    content: String,
+}
+
+impl Item {
+    /// The content has absolute links, because a feed reader shows it outside the site.
+    fn new(site: &SiteUrl, entry: &ContentEntry) -> Result<Self> {
+        let content = links::absolutize(site, &entry.permalink, &entry.body_html)?;
+        Ok(Self {
+            title: escape(&entry.title),
+            description: escape(entry.description.as_deref().unwrap_or("")),
+            link: escape(&site.absolute(&entry.permalink)),
+            content: escape(&content),
+        })
+    }
+}
+
+fn rss_header(xml: &mut String, feed: &FeedInfo<'_>) {
+    let _ = write!(
+        xml,
+        r#"<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>{}</title><link>{}</link><description>{}</description><atom:link href="{}" rel="self" type="application/rss+xml"/>"#,
+        feed.title, feed.home, feed.description, feed.url
+    );
+}
+
+fn rss_item(xml: &mut String, site: &SiteUrl, entry: &ContentEntry, date: NaiveDate) -> Result<()> {
+    let item = Item::new(site, entry)?;
+    let date = date.and_time(chrono::NaiveTime::MIN).and_utc().to_rfc2822();
+    let _ = write!(
+        xml,
+        "<item><title>{}</title><link>{}</link><guid>{}</guid><description>{}</description><content:encoded>{}</content:encoded><pubDate>{date}</pubDate></item>",
+        item.title, item.link, item.link, item.description, item.content
+    );
+    Ok(())
+}
+
+fn atom_header(xml: &mut String, feed: &FeedInfo<'_>, updated: NaiveDate) {
+    let _ = write!(
+        xml,
+        r#"<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom"><title>{}</title><subtitle>{}</subtitle><link href="{}"/><link href="{}" rel="self" type="application/atom+xml"/><id>{}</id><updated>{}</updated><author><name>{}</name></author>"#,
+        feed.title,
+        feed.description,
+        feed.home,
+        feed.url,
+        feed.home,
+        timestamp(updated),
+        feed.title
+    );
+}
+
+fn atom_entry(
+    xml: &mut String,
+    site: &SiteUrl,
+    entry: &ContentEntry,
+    date: NaiveDate,
+) -> Result<()> {
+    let item = Item::new(site, entry)?;
+    let _ = write!(
+        xml,
+        r#"<entry><title>{}</title><link href="{}"/><id>{}</id><published>{}</published><updated>{}</updated>"#,
+        item.title,
+        item.link,
+        item.link,
+        timestamp(date),
+        timestamp(entry.updated.unwrap_or(date)),
+    );
+    if !item.description.is_empty() {
+        let _ = write!(xml, "<summary>{}</summary>", item.description);
+    }
+    let _ = write!(
+        xml,
+        r#"<content type="html">{}</content></entry>"#,
+        item.content
+    );
+    Ok(())
+}
+
+/// An RFC 3339 timestamp at midnight UTC.
+fn timestamp(date: NaiveDate) -> String {
+    format!("{date}T00:00:00Z")
+}
 
 /// Escapes text for XML and removes characters that XML 1.0 does not allow.
 fn escape(text: &str) -> String {
@@ -72,41 +293,6 @@ pub(crate) fn sitemap(
     xml
 }
 
-/// Builds the RSS 2.0 feed of a collection from its newest dated entries.
-pub(crate) fn rss(
-    site: &SiteUrl,
-    collection: &MarkdownCollection,
-    content: &ContentRepository,
-) -> String {
-    let index = collection
-        .index
-        .as_ref()
-        .and_then(|(path, _)| output_path(path).ok())
-        .map_or_else(|| "/".to_owned(), |(canonical, _)| canonical);
-    let name = escape(&collection.name);
-    let mut xml = format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>{name}</title><link>{}</link><description>{name}</description>"#,
-        escape(&site.absolute(&index)),
-    );
-    let dated = content
-        .entries(&collection.name)
-        .into_iter()
-        .filter(|entry| !entry.draft)
-        .filter_map(|entry| Some((entry, entry.date?.and_hms_opt(0, 0, 0)?)));
-    for (entry, date) in dated.take(FEED_ITEMS) {
-        let link = escape(&site.absolute(&entry.permalink));
-        let _ = write!(
-            xml,
-            "<item><title>{}</title><link>{link}</link><guid>{link}</guid><description>{}</description><pubDate>{}</pubDate></item>",
-            escape(&entry.title),
-            escape(entry.description.as_deref().unwrap_or("")),
-            date.and_utc().to_rfc2822(),
-        );
-    }
-    xml.push_str("</channel></rss>");
-    xml
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -120,7 +306,7 @@ mod tests {
         for (file, content) in [
             (
                 "old.md",
-                "---\ntitle: Old & <new>\ndescription: It's \"old\"\ndate: 2020-01-01\nupdated: 2020-06-01\n---\n",
+                "---\ntitle: Old & <new>\ndescription: It's \"old\"\ndate: 2020-01-01\nupdated: 2020-06-01\n---\nSee [the new post](/blog/new) and ![a photo](photo.jpg).",
             ),
             ("new.md", "---\ntitle: New\ndate: 2021-02-03\n---\n"),
             ("undated.md", "---\ntitle: Undated\n---\n"),
@@ -139,14 +325,7 @@ mod tests {
     }
 
     fn target(path: &str) -> ExportTarget {
-        let (canonical_path, output_path) = output_path(path).unwrap();
-        ExportTarget {
-            request_path: path.trim_end_matches('/').to_owned(),
-            canonical_path,
-            output_path,
-            source: ExportSource::Route,
-            redirect: None,
-        }
+        ExportTarget::new(path, ExportSource::Route).unwrap()
     }
 
     #[test]
@@ -187,21 +366,53 @@ mod tests {
     }
 
     #[test]
-    fn rss_lists_dated_published_entries_newest_first() {
+    fn rss_lists_dated_published_entries_newest_first_with_content() {
         let (config, content, site) = fixture();
-        let xml = rss(&site, &config.collections[0], &content);
-        assert!(xml.contains("<link>https://example.com/docs/blog/</link>"));
+        let feed = Feed::rss("/rss.xml").title("Blog");
+        let xml = feed
+            .render(&site, "App", &config.collections[0], &content)
+            .unwrap();
+        assert!(xml.contains("<title>Blog</title><link>https://example.com/docs/blog/</link><description>Blog</description>"), "{xml}");
+        assert!(xml.contains(r#"<atom:link href="https://example.com/docs/rss.xml" rel="self""#));
         let new = xml.find("<title>New</title>").unwrap();
         let old = xml.find("<title>Old &amp; &lt;new&gt;</title>").unwrap();
         assert!(new < old);
         assert!(xml.contains("<guid>https://example.com/docs/blog/old/</guid>"));
         assert!(xml.contains("<description>It&apos;s &quot;old&quot;</description>"));
         assert!(xml.contains("<pubDate>Wed, 1 Jan 2020 00:00:00 +0000</pubDate>"));
+        assert!(
+            xml.contains("href=&quot;https://example.com/docs/blog/new/&quot;"),
+            "{xml}"
+        );
+        assert!(
+            xml.contains("src=&quot;https://example.com/docs/blog/old/photo.jpg&quot;"),
+            "{xml}"
+        );
         assert!(!xml.contains("Undated") && !xml.contains("Draft"), "{xml}");
     }
 
     #[test]
-    fn rss_has_at_most_twenty_items_and_links_to_the_root_without_an_index() {
+    fn atom_has_the_required_elements() {
+        let (config, content, site) = fixture();
+        let feed = Feed::atom("/blog/atom.xml").description("Notes");
+        let xml = feed
+            .render(&site, "App", &config.collections[0], &content)
+            .unwrap();
+        for expected in [
+            r#"<feed xmlns="http://www.w3.org/2005/Atom"><title>App</title><subtitle>Notes</subtitle>"#,
+            r#"<link href="https://example.com/docs/blog/atom.xml" rel="self" type="application/atom+xml"/>"#,
+            "<id>https://example.com/docs/blog/</id><updated>2021-02-03T00:00:00Z</updated>",
+            "<author><name>App</name></author>",
+            "<published>2020-01-01T00:00:00Z</published><updated>2020-06-01T00:00:00Z</updated><summary>",
+            r#"<content type="html">"#,
+        ] {
+            assert!(xml.contains(expected), "{expected}\n{xml}");
+        }
+        assert_eq!(feed.content_type(), "application/atom+xml; charset=utf-8");
+    }
+
+    #[test]
+    fn feeds_have_at_most_twenty_entries_and_link_to_the_root_without_an_index() {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path().join("content/blog");
         fs::create_dir_all(&dir).unwrap();
@@ -213,9 +424,11 @@ mod tests {
         config.collection(MarkdownCollection::new("blog"));
         let site = SiteUrl::parse("https://example.com").unwrap();
         let content = ContentRepository::discover(temp.path(), &config, false).unwrap();
-        let xml = rss(&site, &config.collections[0], &content);
+        let xml = Feed::from("/rss.xml")
+            .render(&site, "App", &config.collections[0], &content)
+            .unwrap();
         assert_eq!(xml.matches("<item>").count(), 20);
         assert!(xml.contains("<title>Post 25</title>") && !xml.contains("<title>Post 5</title>"));
-        assert!(xml.contains("<channel><title>blog</title><link>https://example.com/</link>"));
+        assert!(xml.contains("<channel><title>App</title><link>https://example.com/</link>"));
     }
 }

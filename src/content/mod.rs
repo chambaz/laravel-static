@@ -1,6 +1,11 @@
 //! Markdown collections and the content repository.
 mod front_matter;
+mod highlight;
 mod markdown;
+
+pub use highlight::Highlighting;
+pub use markdown::Heading;
+pub(crate) use markdown::Markdown;
 
 pub(crate) use front_matter::DataType;
 use front_matter::EntryData;
@@ -10,11 +15,12 @@ use crate::{
     BuildError, MarkdownCollection, Result, StaticSiteConfig,
     paths::{output_path, valid_slug},
 };
-use chrono::{NaiveDate, Utc};
+use chrono::{Local, NaiveDate};
 use laravel::str::Str;
 use serde::Serialize;
 use std::{
     collections::BTreeSet,
+    fs,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -38,13 +44,30 @@ pub struct ContentEntry {
     pub template: String,
     /// The front matter fields that Laravel Static does not read. Read it with [`Self::data`].
     data: EntryData,
+    /// The headings of the body, for a table of contents.
+    pub toc: Vec<Heading>,
+    /// The number of words in the body, without code blocks.
+    pub word_count: usize,
+    /// The reading time of the body in minutes, rounded up.
+    pub reading_time: usize,
     #[serde(skip_serializing)]
     pub body_html: String,
     #[serde(skip_serializing)]
     pub source_path: PathBuf,
+    /// The files next to `index.md` in a page bundle, such as images.
+    #[serde(skip_serializing)]
+    pub(crate) assets: Vec<PathBuf>,
 }
 
 impl ContentEntry {
+    /// Returns the source of the bundle file `name`, such as `photo.jpg` next to `index.md`.
+    pub(crate) fn asset(&self, name: &str) -> Option<&Path> {
+        self.assets
+            .iter()
+            .map(PathBuf::as_path)
+            .find(|path| path.file_name().is_some_and(|file| file == name))
+    }
+
     /// The front matter fields that Laravel Static does not read, as the type of the collection.
     ///
     /// The type is set with [`MarkdownCollection::front_matter`], and is [`Metadata`] by
@@ -68,7 +91,11 @@ impl ContentRepository {
     ///
     /// Drafts and future-dated entries are included only if `drafts` is true.
     pub(crate) fn discover(base: &Path, config: &StaticSiteConfig, drafts: bool) -> Result<Self> {
-        let today = Utc::now().date_naive();
+        let today = Local::now().date_naive();
+        let markdown = |collection: &MarkdownCollection| Markdown {
+            raw_html: collection.raw_html,
+            highlighting: config.highlighting.as_ref(),
+        };
         let mut entries = Vec::new();
         for collection in &config.collections {
             let mut slugs = BTreeSet::new();
@@ -84,7 +111,7 @@ impl ContentRepository {
                 {
                     continue;
                 }
-                let entry = read_entry(file.path(), collection, today)?;
+                let entry = read_entry(file.path(), collection, markdown(collection), today)?;
                 if !slugs.insert(entry.slug.clone()) {
                     return Err(BuildError::content(
                         file.path(),
@@ -141,9 +168,14 @@ impl ContentRepository {
     }
 }
 
+/// Reads one Markdown file.
+///
+/// A file named `index.md` is a page bundle: its slug is the name of its directory, and the other
+/// files in the directory are its assets.
 fn read_entry(
     path: &Path,
     collection: &MarkdownCollection,
+    markdown: Markdown<'_>,
     today: NaiveDate,
 ) -> Result<ContentEntry> {
     let source = std::fs::read_to_string(path).map_err(|e| BuildError::file(path, e))?;
@@ -151,11 +183,16 @@ fn read_entry(
     if matter.title.trim().is_empty() {
         return Err(BuildError::content(path, "empty title"));
     }
+    let bundle = path.file_name().is_some_and(|name| name == "index.md");
+    let name = if bundle {
+        path.parent().and_then(Path::file_name)
+    } else {
+        path.file_stem()
+    };
     let slug = match matter.slug {
         Some(slug) => slug,
-        None => path
-            .file_stem()
-            .map(|stem| stem.to_string_lossy().slug())
+        None => name
+            .map(|name| name.to_string_lossy().slug())
             .unwrap_or_default(),
     };
     if !valid_slug(&slug) {
@@ -164,6 +201,14 @@ fn read_entry(
     let (permalink, _) = output_path(&collection.permalink.replace("{slug}", &slug))?;
     let data =
         (collection.data_type.parse)(matter.data).map_err(|e| BuildError::content(path, e))?;
+    let assets = if bundle { bundle_assets(path)? } else { vec![] };
+    if !assets.is_empty() && !collection.permalink.ends_with("{slug}/") {
+        return Err(BuildError::content(
+            path,
+            "a page bundle with files needs a permalink that ends in {slug}/",
+        ));
+    }
+    let document = markdown.render(body)?;
     Ok(ContentEntry {
         collection: collection.name.clone(),
         permalink,
@@ -178,15 +223,41 @@ fn read_entry(
         template: matter
             .template
             .unwrap_or_else(|| collection.template.clone()),
-        body_html: markdown::render(body, collection.raw_html),
+        reading_time: document.reading_time(),
+        word_count: document.words,
+        toc: document.headings,
+        body_html: document.html,
         source_path: path.to_owned(),
+        assets,
     })
+}
+
+/// Returns the files next to the `index.md` of a page bundle, except Markdown and hidden files.
+fn bundle_assets(index: &Path) -> Result<Vec<PathBuf>> {
+    let Some(directory) = index.parent() else {
+        return Ok(vec![]);
+    };
+    let mut assets = vec![];
+    for entry in fs::read_dir(directory).map_err(|e| BuildError::file(directory, e))? {
+        let entry = entry.map_err(|e| BuildError::file(directory, e))?;
+        let path = entry.path();
+        let file_type = entry.file_type().map_err(|e| BuildError::file(&path, e))?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if file_type.is_file()
+            && !name.starts_with('.')
+            && path.extension().is_none_or(|extension| extension != "md")
+        {
+            assets.push(path);
+        }
+    }
+    assets.sort();
+    Ok(assets)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
 
     fn site(files: &[(&str, &str)]) -> (tempfile::TempDir, StaticSiteConfig) {
         let temp = tempfile::tempdir().unwrap();
@@ -336,6 +407,45 @@ mod tests {
             ),
         ];
         assert!(discover(&files, false).is_err());
+    }
+
+    #[test]
+    fn a_page_bundle_takes_its_slug_and_files_from_its_directory() {
+        let repo = discover(
+            &[
+                (
+                    "content/blog/My Essay/index.md",
+                    "---\ntitle: Essay\n---\n# Intro\n\nSome words here.\n\n![Photo](photo.jpg)",
+                ),
+                ("content/blog/My Essay/photo.jpg", "jpg"),
+                ("content/blog/My Essay/.DS_Store", "hidden"),
+                ("content/blog/My Essay/notes.md", "---\ntitle: Notes\n---\n"),
+            ],
+            false,
+        )
+        .unwrap();
+        let essay = repo.find("blog", "my-essay").unwrap();
+        assert_eq!(essay.permalink, "/blog/my-essay/");
+        assert_eq!(essay.assets.len(), 1);
+        assert!(essay.asset("photo.jpg").is_some());
+        assert!(essay.asset("notes.md").is_none());
+        assert_eq!(essay.toc[0].id, "intro");
+        assert_eq!(essay.word_count, 5, "with the image text");
+        assert_eq!(essay.reading_time, 1);
+        assert!(repo.find("blog", "notes").is_some());
+    }
+
+    #[test]
+    fn bundle_files_need_a_directory_permalink() {
+        let (temp, mut config) = site(&[
+            ("content/blog/post/index.md", "---\ntitle: Post\n---\n"),
+            ("content/blog/post/photo.jpg", "jpg"),
+        ]);
+        config.collections[0] = MarkdownCollection::new("blog").permalink("/blog/{slug}.html");
+        let error = ContentRepository::discover(temp.path(), &config, false)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("{slug}/"), "{error}");
     }
 
     #[test]

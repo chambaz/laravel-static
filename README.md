@@ -42,7 +42,7 @@ date = 2020-01-01
 Hello from **Markdown**.
 ```
 
-YAML front matter is also supported. The package supplies default namespaced templates; use `.template("blog.post")` and `.index("/blog/", "blog.index")` to select your own views.
+YAML front matter is also supported. The package supplies default namespaced templates; use `.template("blog.post")` and `.index("/blog/", "blog.index")` to select your own views. Collections also support typed front matter, page bundles, pagination, syntax highlighting, and RSS and Atom feeds. See [docs/collections.md](docs/collections.md).
 
 ## Run the example
 

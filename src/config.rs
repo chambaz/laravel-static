@@ -1,6 +1,6 @@
 //! Typed configuration for the static site.
 use crate::{
-    BuildError, BuildTask, Metadata, Result, RouteProvider,
+    BuildError, BuildTask, Feed, Highlighting, Metadata, Result, RouteProvider,
     content::DataType,
     paths::{ensure_relative, valid_slug, validate_url_path},
 };
@@ -49,6 +49,8 @@ pub struct StaticSiteConfig {
     pub sitemap: bool,
     /// Whether to export the pages that exported pages link to. The default is false.
     pub crawl: bool,
+    /// The syntax highlighting of code blocks in Markdown. The default is none.
+    pub highlighting: Option<Highlighting>,
     /// The time limit for one route. The default is 30 seconds.
     pub timeout: Duration,
     /// The maximum size of one response body in bytes. The default is 16 MiB.
@@ -68,6 +70,7 @@ impl Default for StaticSiteConfig {
             collections: vec![],
             sitemap: true,
             crawl: false,
+            highlighting: None,
             timeout: Duration::from_secs(30),
             max_body: 16 * 1024 * 1024,
             providers: vec![],
@@ -127,6 +130,12 @@ impl StaticSiteConfig {
         self
     }
 
+    /// Highlights fenced code blocks in Markdown, such as ` ```rust `.
+    pub fn syntax_highlighting(&mut self, highlighting: Highlighting) -> &mut Self {
+        self.highlighting = Some(highlighting);
+        self
+    }
+
     /// Adds a directory whose files are copied to the output root.
     pub fn asset_dir(&mut self, path: impl Into<PathBuf>) -> &mut Self {
         self.assets.push(path.into());
@@ -163,6 +172,9 @@ impl StaticSiteConfig {
             return Err(BuildError::config(message.clone()));
         }
         ensure_relative(&self.output)?;
+        if let Some(highlighting) = &self.highlighting {
+            highlighting.validate()?;
+        }
         if first_component_in(&self.output, &RESERVED_OUTPUT) {
             return Err(BuildError::config(format!(
                 "output directory {} must not replace an application directory",
@@ -232,8 +244,9 @@ pub struct MarkdownCollection {
     pub template: String,
     /// The URL path and the view of the listing page.
     pub index: Option<(String, String)>,
-    /// The URL path of the RSS feed.
-    pub feed: Option<String>,
+    /// The number of entries on one listing page. The default is all entries on one page.
+    pub per_page: Option<usize>,
+    pub feed: Option<Feed>,
     /// Whether raw HTML in Markdown is kept. The default is false.
     pub raw_html: bool,
     /// The type of the front matter fields that Laravel Static does not read.
@@ -249,6 +262,7 @@ impl MarkdownCollection {
             name,
             template: "static::post".into(),
             index: None,
+            per_page: None,
             feed: None,
             raw_html: false,
             data_type: DataType::of::<Metadata>(),
@@ -260,8 +274,8 @@ impl MarkdownCollection {
     ///
     /// `T` receives every field except the ones that Laravel Static reads: `title`,
     /// `description`, `date`, `updated`, `slug`, `draft`, `tags` and `template`. Read the value
-    /// with [`ContentEntry::data`]. Templates receive it as `page.data`. Without this call, the
-    /// data is a [`Metadata`] map.
+    /// with [`ContentEntry::data`](crate::ContentEntry::data). Templates receive it as `page.data`. Without this call, the
+    /// data is a [`Metadata`](crate::Metadata) map.
     ///
     /// ```ignore
     /// #[derive(Deserialize, Serialize)]
@@ -301,9 +315,18 @@ impl MarkdownCollection {
         self
     }
 
-    /// Adds an RSS feed at `path`. The path must end in `.xml`.
-    pub fn feed(mut self, path: impl Into<String>) -> Self {
-        self.feed = Some(path.into());
+    /// Splits the listing page into pages of `per_page` entries.
+    ///
+    /// Page 1 is the listing page, such as `/blog/`. Page 2 is `/blog/page/2/`, and so on.
+    pub fn paginate(mut self, per_page: usize) -> Self {
+        self.per_page = Some(per_page);
+        self
+    }
+
+    /// Adds a feed. A path, such as `"/rss.xml"`, adds an RSS feed. Use [`Feed::atom`] for an
+    /// Atom feed. The path must end in `.xml`.
+    pub fn feed(mut self, feed: impl Into<Feed>) -> Self {
+        self.feed = Some(feed.into());
         self
     }
 
@@ -332,15 +355,44 @@ impl MarkdownCollection {
         if let Some((path, _)) = &self.index {
             validate_url_path(path)?;
         }
-        if let Some(path) = &self.feed {
-            validate_url_path(path)?;
-            if !path.ends_with(".xml") {
+        match self.per_page {
+            Some(0) => {
                 return Err(BuildError::config(format!(
-                    "feed path {path} of collection {name} must end in .xml"
+                    "collection {name} must have at least one entry per page"
+                )));
+            }
+            Some(_) if self.index.is_none() => {
+                return Err(BuildError::config(format!(
+                    "collection {name} needs an index to paginate"
+                )));
+            }
+            _ => {}
+        }
+        if let Some(feed) = &self.feed {
+            validate_url_path(&feed.path)?;
+            if !feed.path.ends_with(".xml") {
+                return Err(BuildError::config(format!(
+                    "feed path {} of collection {name} must end in .xml",
+                    feed.path
                 )));
             }
         }
         Ok(())
+    }
+
+    /// The URL path of listing page `page`. Page 1 is the index.
+    pub(crate) fn page_path(&self, page: usize) -> Option<String> {
+        let (index, _) = self.index.as_ref()?;
+        Some(match page {
+            1 => index.clone(),
+            page => format!("{}/page/{page}/", index.trim_end_matches('/')),
+        })
+    }
+
+    /// The number of listing pages for `entries` entries. There is always at least one page.
+    pub(crate) fn page_count(&self, entries: usize) -> usize {
+        self.per_page
+            .map_or(1, |per_page| entries.div_ceil(per_page).max(1))
     }
 }
 
@@ -422,6 +474,22 @@ mod tests {
     }
 
     #[test]
+    fn listing_pages_have_paths_and_a_count() {
+        let blog = MarkdownCollection::new("blog")
+            .index("/blog/", "blog")
+            .paginate(10);
+        assert_eq!(blog.page_path(1).as_deref(), Some("/blog/"));
+        assert_eq!(blog.page_path(3).as_deref(), Some("/blog/page/3/"));
+        assert_eq!(blog.page_count(0), 1);
+        assert_eq!(blog.page_count(10), 1);
+        assert_eq!(blog.page_count(11), 2);
+        let root = MarkdownCollection::new("blog").index("/", "blog");
+        assert_eq!(root.page_path(2).as_deref(), Some("/page/2/"));
+        assert_eq!(root.page_count(500), 1);
+        assert_eq!(MarkdownCollection::new("blog").page_path(1), None);
+    }
+
+    #[test]
     fn rejects_invalid_collections() {
         for collection in [
             MarkdownCollection::new("my blog"),
@@ -432,6 +500,11 @@ mod tests {
             MarkdownCollection::new("blog").permalink("blog/{slug}"),
             MarkdownCollection::new("blog").index("/blog?page=1", "blog"),
             MarkdownCollection::new("blog").feed("/feed"),
+            MarkdownCollection::new("blog").feed(Feed::atom("/atom")),
+            MarkdownCollection::new("blog").paginate(10),
+            MarkdownCollection::new("blog")
+                .index("/blog", "blog")
+                .paginate(0),
         ] {
             let name = format!("{collection:?}");
             let mut config = StaticSiteConfig::default();

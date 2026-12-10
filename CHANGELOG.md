@@ -9,4 +9,11 @@
 - Link rewriting for the deployment prefix and trailing slashes, a broken link report, and opt-in crawling.
 - `site:check` renders every page without a change to the output.
 - Typed front matter: `MarkdownCollection::front_matter::<T>()` and `ContentEntry::data::<T>()`. `ContentEntry::metadata` is replaced by `data`.
+- Page bundles: `index.md` takes its slug from its directory, and its other files are published next to it.
+- Heading ids, `page.toc`, `page.word_count` and `page.reading_time`.
+- Syntax highlighting with `StaticSiteConfig::syntax_highlighting`.
+- Pagination with `MarkdownCollection::paginate`.
+- Atom feeds, feed titles and descriptions, and the full content in feed items. Feeds are routes, so they also work without a build.
+- The template filter `markdown`.
+- Relative links resolve from the published URL of a page, such as `/blog/post/`.
 - `site:serve` serves `404.html` for a missing page. `site:build` warns if `APP_URL` is a local address.

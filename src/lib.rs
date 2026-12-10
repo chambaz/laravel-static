@@ -21,7 +21,8 @@ pub use build::{
     BrokenLink, BuildContext, BuildOptions, BuildReport, BuildService, BuildStage, BuildTask,
 };
 pub use config::{MarkdownCollection, StaticSiteConfig};
-pub use content::{ContentEntry, ContentRepository, Metadata};
+pub use content::{ContentEntry, ContentRepository, Heading, Highlighting, Metadata};
 pub use error::{BuildError, RenderFailure, Result};
+pub use feed::Feed;
 pub use plan::{ExportSource, ExportTarget, RouteProvider};
 pub use provider::StaticSiteServiceProvider;

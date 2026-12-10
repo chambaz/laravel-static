@@ -24,6 +24,8 @@ url = "2"
 fs2 = "0.4"
 async-trait = "0.1"
 lol_html = "3.0.3"
+giallo = { version = "0.6", features = ["dump"] }
+mime_guess = "2"
 
 [workspace]
 members = ["examples/personal-site"]

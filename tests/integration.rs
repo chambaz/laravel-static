@@ -1,7 +1,7 @@
-use laravel::{Application, prelude::*, view::Html};
+use laravel::{Application, prelude::*, testing::MakesHttpRequests, view::Html};
 use laravel_static::{
-    BuildOptions, BuildService, ContentRepository, MarkdownCollection, StaticSiteConfig,
-    StaticSiteServiceProvider,
+    BuildOptions, BuildService, ContentRepository, Feed, Highlighting, MarkdownCollection,
+    StaticSiteConfig, StaticSiteServiceProvider,
 };
 use std::{fs, path::Path};
 fn application(base: &Path, routes: &[&str], blog: bool) -> Application {
@@ -61,7 +61,15 @@ async fn hybrid_build_and_rollback() {
         .scope(async || BuildService.build(&app, &BuildOptions::default()).await)
         .await
         .unwrap();
-    assert_eq!(report.targets.len(), 4);
+    let pages: Vec<_> = report
+        .targets
+        .iter()
+        .map(|t| t.canonical_path.as_str())
+        .collect();
+    assert_eq!(
+        pages,
+        ["/", "/about/", "/blog/", "/blog/hello/", "/rss.xml"]
+    );
     let root = base.join("_site");
     assert!(
         fs::read_to_string(root.join("index.html"))
@@ -71,7 +79,7 @@ async fn hybrid_build_and_rollback() {
     assert!(
         fs::read_to_string(root.join("blog/hello/index.html"))
             .unwrap()
-            .contains("<h1>Markdown</h1>")
+            .contains(r#"<h1 id="markdown">Markdown</h1>"#)
     );
     assert!(!root.join("blog/draft").exists());
     assert!(root.join("css/site.css").exists());
@@ -365,7 +373,7 @@ fn site(base: &Path, url: &str, configure: fn(&mut StaticSiteConfig)) -> Applica
                     )
                 });
                 r.get("/about", || async {
-                    Html::raw(r#"<a href="/">Home</a> <a href="team">Team</a> <a href="/about?tab=2#top">Tab</a>"#)
+                    Html::raw(r#"<a href="/">Home</a> <a href="../team">Team</a> <a href="/about?tab=2#top">Tab</a>"#)
                 });
                 r.get("/team", || async { Html::raw("<h1>Team</h1>") });
                 r.get("/lonely", || async { Html::raw(r#"<a href="/nowhere">Nowhere</a>"#) });
@@ -500,4 +508,183 @@ async fn a_crawl_exports_linked_pages_and_fails_on_a_broken_link() {
         "{error}"
     );
     assert!(!t.path().join("_site").exists());
+}
+
+fn blog(base: &Path, files: &[(&str, &str)]) -> Application {
+    for (path, content) in files {
+        let path = base.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+    fs::create_dir_all(base.join("resources/views")).unwrap();
+    fs::write(
+        base.join("resources/views/list.html"),
+        "{% for post in posts %}<a href=\"{{ post.permalink }}\">{{ post.title }}</a>{% endfor %}\
+         <p>{{ pagination.page }}/{{ pagination.pages }} of {{ pagination.total }}</p>\
+         {% if pagination.previous %}<a rel=\"prev\" href=\"{{ pagination.previous }}\">Newer</a>{% endif %}\
+         {% if pagination.next %}<a rel=\"next\" href=\"{{ pagination.next }}\">Older</a>{% endif %}",
+    )
+    .unwrap();
+    fs::write(
+        base.join("resources/views/post.html"),
+        "<h1>{{ page.title }}</h1><p>{{ page.data.author }}, {{ page.reading_time }} min</p>\
+         {% for h in page.toc %}<a href=\"#{{ h.id }}\">{{ h.title }}</a>{% endfor %}{{ content }}\
+         <footer>{{ \"Made with **care**\" | markdown(inline=true) }}</footer>",
+    )
+    .unwrap();
+    Application::configure()
+        .for_testing(base)
+        .with_env("APP_URL", "https://example.com/site")
+        .with_env("APP_NAME", "Example")
+        .with_providers(|p| {
+            p.add(StaticSiteServiceProvider);
+        })
+        .with_config(|c, _| {
+            c.section_mut::<StaticSiteConfig>()
+                .syntax_highlighting(Highlighting::light_dark("github-light", "github-dark"))
+                .collection(
+                    MarkdownCollection::new("writing")
+                        .front_matter::<Post>()
+                        .template("post")
+                        .index("/writing/", "list")
+                        .paginate(2)
+                        .feed(Feed::atom("/writing/atom.xml").title("Writing")),
+                );
+        })
+        .create()
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+struct Post {
+    author: String,
+}
+
+fn post(day: u32) -> String {
+    format!(
+        "---\ntitle: Post {day}\ndate: 2020-01-{day:02}\nauthor: Adam\n---\n## Part one\n\nText.\n"
+    )
+}
+
+#[tokio::test]
+async fn collections_paginate_bundle_files_highlight_code_and_publish_feeds() {
+    let t = tempfile::tempdir().unwrap();
+    let essay = "---\ntitle: Essay\ndate: 2020-02-01\nauthor: Adam\n---\n## Setup\n\n![Chart](chart.png)\n\n```rust\nfn main() {}\n```\n";
+    let app = blog(
+        t.path(),
+        &[
+            ("content/writing/one.md", &post(1)),
+            ("content/writing/two.md", &post(2)),
+            ("content/writing/three.md", &post(3)),
+            ("content/writing/essay/index.md", essay),
+            ("content/writing/essay/chart.png", "png"),
+        ],
+    );
+    let report = BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    let paths: Vec<_> = report
+        .targets
+        .iter()
+        .map(|t| (t.canonical_path.as_str(), t.source.to_string()))
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            ("/writing/", "collection:writing".to_owned()),
+            ("/writing/atom.xml", "feed:writing".to_owned()),
+            ("/writing/essay/", "markdown:writing".to_owned()),
+            ("/writing/essay/chart.png", "file:writing".to_owned()),
+            ("/writing/one/", "markdown:writing".to_owned()),
+            ("/writing/page/2/", "collection:writing".to_owned()),
+            ("/writing/three/", "markdown:writing".to_owned()),
+            ("/writing/two/", "markdown:writing".to_owned()),
+        ]
+    );
+    assert!(report.broken_links.is_empty(), "{:?}", report.broken_links);
+
+    let first = read(t.path(), "_site/writing/index.html");
+    assert!(first.contains(r#"<a href="/site/writing/essay/">Essay</a><a href="/site/writing/three/">Post 3</a><p>1/2 of 4</p>"#), "{first}");
+    assert!(
+        first.contains(r#"<a rel="next" href="/site/writing/page/2/">"#),
+        "{first}"
+    );
+    let second = read(t.path(), "_site/writing/page/2/index.html");
+    assert!(second.contains("Post 2") && second.contains("Post 1") && second.contains("2/2"));
+    assert!(
+        second.contains(r#"<a rel="prev" href="/site/writing/">"#),
+        "{second}"
+    );
+
+    let essay = read(t.path(), "_site/writing/essay/index.html");
+    for expected in [
+        "<p>Adam, 1 min</p>",
+        r##"<a href="#setup">Setup</a>"##,
+        r#"<h2 id="setup">"#,
+        r#"<img src="/site/writing/essay/chart.png" alt="Chart" />"#,
+        "light-dark(",
+        "<footer>Made with <strong>care</strong></footer>",
+    ] {
+        assert!(essay.contains(expected), "{expected}\n{essay}");
+    }
+    assert_eq!(read(t.path(), "_site/writing/essay/chart.png"), "png");
+
+    let atom = read(t.path(), "_site/writing/atom.xml");
+    assert!(atom.contains("<title>Writing</title>"), "{atom}");
+    assert!(
+        atom.contains("<id>https://example.com/site/writing/essay/</id>"),
+        "{atom}"
+    );
+    assert!(
+        atom.contains("src=&quot;https://example.com/site/writing/essay/chart.png&quot;"),
+        "{atom}"
+    );
+    let sitemap = read(t.path(), "_site/sitemap.xml");
+    assert!(sitemap.contains("/site/writing/page/2/") && !sitemap.contains("atom.xml"));
+}
+
+#[tokio::test]
+async fn collection_routes_serve_the_same_content_without_a_build() {
+    let t = tempfile::tempdir().unwrap();
+    let app = blog(
+        t.path(),
+        &[
+            ("content/writing/one.md", &post(1)),
+            (
+                "content/writing/essay/index.md",
+                "---\ntitle: Essay\nauthor: A\n---\n",
+            ),
+            ("content/writing/essay/chart.png", "png"),
+        ],
+    );
+    app.get("/writing/").await.assert_ok();
+    app.get("/writing/page/2").await.assert_status(404);
+    app.get("/writing/page/1").await.assert_status(404);
+    let file = app.get("/writing/essay/chart.png").await;
+    file.assert_ok().assert_header("content-type", "image/png");
+    app.get("/writing/essay/missing.png")
+        .await
+        .assert_status(404);
+    let feed = app.get("/writing/atom.xml").await;
+    feed.assert_ok()
+        .assert_header("content-type", "application/atom+xml; charset=utf-8");
+    assert!(feed.text().contains("Post 1"));
+}
+
+#[tokio::test]
+async fn a_file_that_does_not_match_the_front_matter_type_fails_the_build() {
+    let t = tempfile::tempdir().unwrap();
+    let app = blog(
+        t.path(),
+        &[("content/writing/bad.md", "---\ntitle: Bad\n---\n")],
+    );
+    let error = BuildService
+        .check(&app, &BuildOptions::default())
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("bad.md") && error.contains("missing field `author`"),
+        "{error}"
+    );
 }

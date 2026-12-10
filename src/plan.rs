@@ -63,6 +63,10 @@ pub enum ExportSource {
     CollectionIndex { collection: String },
     /// One entry of a collection.
     CollectionEntry { collection: String, slug: String },
+    /// A file of a page bundle, such as an image next to `index.md`.
+    BundleFile { collection: String, slug: String },
+    /// The feed of a collection.
+    Feed { collection: String },
     /// A page that a crawl found through a link on the page `from`.
     Crawled { from: String },
 }
@@ -74,6 +78,8 @@ impl fmt::Display for ExportSource {
             Self::Programmatic => f.write_str("programmatic"),
             Self::CollectionIndex { collection } => write!(f, "collection:{collection}"),
             Self::CollectionEntry { collection, .. } => write!(f, "markdown:{collection}"),
+            Self::BundleFile { collection, .. } => write!(f, "file:{collection}"),
+            Self::Feed { collection } => write!(f, "feed:{collection}"),
             Self::Crawled { .. } => f.write_str("crawled"),
         }
     }
@@ -151,18 +157,35 @@ impl Plan {
         .await?;
         for collection in &config.collections {
             let name = &collection.name;
-            if let Some((path, _)) = &collection.index {
-                let source = ExportSource::CollectionIndex {
+            let entries = content.entries(name);
+            for page in 1..=collection.page_count(entries.len()) {
+                if let Some(path) = collection.page_path(page) {
+                    let source = ExportSource::CollectionIndex {
+                        collection: name.clone(),
+                    };
+                    candidates.push((path, source));
+                }
+            }
+            if let Some(feed) = &collection.feed {
+                let source = ExportSource::Feed {
                     collection: name.clone(),
                 };
-                candidates.push((path.clone(), source));
+                candidates.push((feed.path.clone(), source));
             }
-            for entry in content.entries(name) {
+            for entry in entries {
                 let source = ExportSource::CollectionEntry {
                     collection: name.clone(),
                     slug: entry.slug.clone(),
                 };
-                candidates.push((collection.permalink.replace("{slug}", &entry.slug), source));
+                candidates.push((entry.permalink.clone(), source));
+                for asset in &entry.assets {
+                    let file = asset.file_name().unwrap_or_default().to_string_lossy();
+                    let source = ExportSource::BundleFile {
+                        collection: name.clone(),
+                        slug: entry.slug.clone(),
+                    };
+                    candidates.push((format!("{}{file}", entry.permalink), source));
+                }
             }
         }
 
@@ -178,11 +201,6 @@ impl Plan {
         outputs.insert(Path::new(MANIFEST), "manifest")?;
         if config.sitemap {
             outputs.insert(Path::new("sitemap.xml"), "sitemap")?;
-        }
-        for collection in &config.collections {
-            if let Some(feed) = &collection.feed {
-                outputs.insert(Path::new(feed.trim_start_matches('/')), "RSS")?;
-            }
         }
         let assets = discover_assets(base, &config.assets, &mut outputs)?;
         Ok(Self {

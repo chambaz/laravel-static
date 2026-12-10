@@ -161,13 +161,6 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
         let sitemap = feed::sitemap(&site, &targets, &content);
         publish::write_new(staging, Path::new("sitemap.xml"), sitemap.as_bytes())?;
     }
-    for collection in &config.collections {
-        if let Some(path) = &collection.feed {
-            let rss = feed::rss(&site, collection, &content);
-            let path = Path::new(path.trim_start_matches('/'));
-            publish::write_new(staging, path, rss.as_bytes())?;
-        }
-    }
     run_tasks(BuildStage::BeforePublish, &targets)?;
 
     let broken_links = links
@@ -232,11 +225,11 @@ async fn render_pages(
         let (bytes, anchors, resources) = match rendered {
             Rendered::File(bytes) => (bytes, vec![], vec![]),
             Rendered::Page(html) => {
-                let (html, links) = links::rewrite(site, &target.request_path, &html)?;
+                let (html, links) = links::rewrite(site, &target.canonical_path, &html)?;
                 (html.into_bytes(), links.anchors, links.resources)
             }
             Rendered::Redirect(location) => {
-                let link = links::resolve(site, &target.request_path, &location);
+                let link = links::resolve(site, &target.canonical_path, &location);
                 let (published, anchors) = match link {
                     Some(link) => (link.published, vec![link.path]),
                     None => (location, vec![]),
