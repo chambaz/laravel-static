@@ -1,0 +1,16 @@
+# Collections and templates
+
+```rust
+MarkdownCollection::new("blog")
+    .directory("content/blog")
+    .permalink("/blog/{slug}/")
+    .template("static::post")
+    .index("/blog/", "static::collection")
+    .feed("/rss.xml")
+```
+
+Files must begin with TOML (`+++`) or YAML (`---`) front matter. Title is required. Date and updated accept YYYY-MM-DD. Slugs are unique within a collection; nested directories organize files but do not change URLs. Draft and future-dated posts are omitted in production, including RSS and sitemap.
+
+Use `Inject<ContentRepository>` in a custom Laravel handler to query `entries`, `find`, `tagged`, or `all`. The export receives the same immutable content snapshot, including drafts when requested. Dynamic mode caches the published snapshot until restart.
+
+Entry templates receive `page`, `collection`, `site` and the trusted rendered `content` HTML; listing templates get `posts`, `collection` and `site`. Use normal Laravel MiniJinja template inheritance and package overrides. Markdown raw HTML is escaped by default; opt in via `.raw_html(true)` only for trusted files.

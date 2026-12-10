@@ -1,0 +1,5 @@
+/target/
+**/_site/
+**/_site-drafts/
+**/.laravel-static-*
+**/.env

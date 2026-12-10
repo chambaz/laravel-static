@@ -1,0 +1,1 @@
+{% extends "base" %}{% block title %}Blog{% endblock %}{% block content %}<p class="kicker">MARKDOWN COLLECTION</p><h1>Blog</h1>{% for post in posts %}<article class="entry"><time>{{ post.date }}</time><h2><a href="{{ post.permalink }}">{{ post.title }}</a></h2><p>{{ post.description }}</p></article>{% endfor %}{% endblock %}

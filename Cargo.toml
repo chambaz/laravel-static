@@ -1,0 +1,29 @@
+[package]
+name = "laravel-static"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+description = "Route-first static publishing for Laravel Rust"
+[dependencies]
+laravel-rust = { version = "=0.3.0", default-features = false, features = ["minijinja"] }
+axum = "0.8"
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.7", features = ["fs"] }
+tokio = { version = "1", features = ["net", "time", "signal"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"
+serde_yaml_ng = "0.10"
+chrono = { version = "0.4", features = ["serde"] }
+pulldown-cmark = "0.13"
+walkdir = "2"
+tempfile = "3"
+thiserror = "2"
+url = "2"
+fs2 = "0.4"
+async-trait = "0.1"
+
+[workspace]
+members = ["examples/personal-site"]
+resolver = "2"
