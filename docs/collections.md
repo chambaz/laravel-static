@@ -60,7 +60,7 @@ A file that does not match `Post` fails the build with the file name and the fie
 
 ## Markdown
 
-Markdown supports tables, strikethrough, task lists and footnotes. Raw HTML is escaped. Use `.raw_html(true)` only for files that you trust.
+Markdown supports tables, strikethrough, task lists and footnotes. `StaticSiteConfig::smart_punctuation(true)` writes typographic quotes, dashes and ellipses. Raw HTML is escaped. Use `.raw_html(true)` only for files that you trust.
 
 Each heading gets an `id` from its text, such as `id="getting-started"`. To set the `id`, write `## Getting started {#start}`. The headings are also in `page.toc`.
 

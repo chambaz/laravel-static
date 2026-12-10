@@ -51,6 +51,8 @@ pub struct StaticSiteConfig {
     pub crawl: bool,
     /// The syntax highlighting of code blocks in Markdown. The default is none.
     pub highlighting: Option<Highlighting>,
+    /// Whether Markdown writes typographic quotes, dashes and ellipses. The default is false.
+    pub smart_punctuation: bool,
     /// The time limit for one route. The default is 30 seconds.
     pub timeout: Duration,
     /// The maximum size of one response body in bytes. The default is 16 MiB.
@@ -71,6 +73,7 @@ impl Default for StaticSiteConfig {
             sitemap: true,
             crawl: false,
             highlighting: None,
+            smart_punctuation: false,
             timeout: Duration::from_secs(30),
             max_body: 16 * 1024 * 1024,
             providers: vec![],
@@ -133,6 +136,13 @@ impl StaticSiteConfig {
     /// Highlights fenced code blocks in Markdown, such as ` ```rust `.
     pub fn syntax_highlighting(&mut self, highlighting: Highlighting) -> &mut Self {
         self.highlighting = Some(highlighting);
+        self
+    }
+
+    /// Writes typographic punctuation in Markdown: `'` becomes `’`, `"a"` becomes `“a”`, `--`
+    /// becomes `–`, and `...` becomes `…`.
+    pub fn smart_punctuation(&mut self, enabled: bool) -> &mut Self {
+        self.smart_punctuation = enabled;
         self
     }
 

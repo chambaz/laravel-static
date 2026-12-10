@@ -1,7 +1,7 @@
 //! The service provider: configuration defaults, services, views and collection routes.
 use crate::{
-    BuildService, ContentEntry, ContentRepository, Feed, Highlighting, MarkdownCollection,
-    StaticSiteConfig, content::Markdown, site::SiteUrl,
+    BuildService, ContentEntry, ContentRepository, Feed, MarkdownCollection, StaticSiteConfig,
+    content::Markdown, site::SiteUrl,
 };
 use axum::http::header;
 use laravel::{
@@ -51,11 +51,17 @@ impl ServiceProvider for StaticSiteServiceProvider {
             .namespace("static", laravel::embed!("resources/views"));
         let config = app.config().section::<StaticSiteConfig>();
         let highlighting = config.highlighting.clone();
+        let smart_punctuation = config.smart_punctuation;
         let collections = config.collections.clone();
         app.views().minijinja(move |environment| {
             let highlighting = highlighting.clone();
             environment.add_filter("markdown", move |text: &str, options: Kwargs| {
-                markdown_filter(text, &options, highlighting.as_ref())
+                let markdown = Markdown {
+                    raw_html: false,
+                    smart_punctuation,
+                    highlighting: highlighting.as_ref(),
+                };
+                markdown_filter(text, &options, markdown)
             });
         });
         app.instance(BuildService);
@@ -253,14 +259,10 @@ fn feed_response(
 fn markdown_filter(
     text: &str,
     options: &Kwargs,
-    highlighting: Option<&Highlighting>,
+    markdown: Markdown<'_>,
 ) -> Result<minijinja::Value, minijinja::Error> {
     let inline: Option<bool> = options.get("inline")?;
     options.assert_all_used()?;
-    let markdown = Markdown {
-        raw_html: false,
-        highlighting,
-    };
     let html = markdown
         .render(text)
         .map_err(|e| minijinja::Error::new(minijinja::ErrorKind::InvalidOperation, e.to_string()))?

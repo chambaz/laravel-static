@@ -94,6 +94,7 @@ impl ContentRepository {
         let today = Local::now().date_naive();
         let markdown = |collection: &MarkdownCollection| Markdown {
             raw_html: collection.raw_html,
+            smart_punctuation: config.smart_punctuation,
             highlighting: config.highlighting.as_ref(),
         };
         let mut entries = Vec::new();

@@ -2224,6 +2224,7 @@ dependencies = [
  "toml",
  "tower",
  "tower-http 0.7.1",
+ "tracing",
  "url",
  "walkdir",
 ]

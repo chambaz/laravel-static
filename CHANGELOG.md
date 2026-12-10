@@ -15,5 +15,6 @@
 - Pagination with `MarkdownCollection::paginate`.
 - Atom feeds, feed titles and descriptions, and the full content in feed items. Feeds are routes, so they also work without a build.
 - The template filter `markdown`.
+- `StaticSiteConfig::smart_punctuation`.
 - Relative links resolve from the published URL of a page, such as `/blog/post/`.
 - `site:serve` serves `404.html` for a missing page. `site:build` warns if `APP_URL` is a local address.

@@ -42,6 +42,8 @@ impl Document {
 pub(crate) struct Markdown<'a> {
     /// Keeps raw HTML. Otherwise raw HTML is escaped.
     pub raw_html: bool,
+    /// Writes typographic quotes, dashes and ellipses: `'` becomes `’`, and `--` becomes `–`.
+    pub smart_punctuation: bool,
     pub highlighting: Option<&'a Highlighting>,
 }
 
@@ -51,11 +53,12 @@ impl Markdown<'_> {
     /// Each heading gets an `id` from its text, unless it has one, such as `## Install {#setup}`.
     /// Links and images with a scheme other than `http`, `https` or `mailto` point to `#`.
     pub(crate) fn render(&self, markdown: &str) -> Result<Document> {
-        let options = Options::ENABLE_TABLES
+        let mut options = Options::ENABLE_TABLES
             | Options::ENABLE_STRIKETHROUGH
             | Options::ENABLE_TASKLISTS
             | Options::ENABLE_FOOTNOTES
             | Options::ENABLE_HEADING_ATTRIBUTES;
+        options.set(Options::ENABLE_SMART_PUNCTUATION, self.smart_punctuation);
         let mut events = Parser::new_ext(markdown, options).map(|event| self.sanitize(event));
         let mut document = Document::default();
         let mut ids = HashSet::new();
@@ -231,7 +234,7 @@ mod tests {
         assert!(escaped.contains("&lt;script&gt;"));
         let trusted = Markdown {
             raw_html: true,
-            highlighting: None,
+            ..Markdown::default()
         };
         let trusted = trusted.render(source).unwrap().html;
         assert!(trusted.contains("<script>") && trusted.contains("<div>"));
@@ -298,6 +301,21 @@ mod tests {
     }
 
     #[test]
+    fn smart_punctuation_is_optional() {
+        let source = "It's \"quoted\" -- and more...";
+        assert!(render(source).html.contains("It's"));
+        let smart = Markdown {
+            smart_punctuation: true,
+            ..Markdown::default()
+        };
+        let html = smart.render(source).unwrap().html;
+        assert!(
+            html.contains("It\u{2019}s \u{201c}quoted\u{201d} \u{2013} and more\u{2026}"),
+            "{html}"
+        );
+    }
+
+    #[test]
     fn highlights_fenced_code_blocks_when_enabled() {
         let source = "```rust,linenos\nfn main() {}\n```\n\n```\n<b>\n```";
         let plain = render(source).html;
@@ -307,8 +325,8 @@ mod tests {
         );
         let theme = Highlighting::theme("github-dark");
         let markdown = Markdown {
-            raw_html: false,
             highlighting: Some(&theme),
+            ..Markdown::default()
         };
         let highlighted = markdown.render(source).unwrap().html;
         assert_eq!(highlighted.matches("<pre").count(), 2, "{highlighted}");

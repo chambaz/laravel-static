@@ -78,7 +78,10 @@ fn registry() -> std::result::Result<&'static Registry, String> {
     REGISTRY
         .get_or_init(|| {
             let mut registry = Registry::builtin().map_err(|e| e.to_string())?;
-            registry.link_grammars();
+            // The built-in grammars refer to some grammars that the set does not have, and Giallo
+            // logs a warning for each. They do not affect the result, so they are not shown.
+            let silent = tracing::subscriber::NoSubscriber::default();
+            tracing::subscriber::with_default(silent, || registry.link_grammars());
             Ok(registry)
         })
         .as_ref()
