@@ -1,23 +1,24 @@
 //! Publish selected Laravel Rust routes and Markdown collections as static HTML.
+//!
+//! Register [`StaticSiteServiceProvider`], select routes and collections in
+//! [`StaticSiteConfig`], then run the `site:build` command. Each page is rendered through the
+//! application router, so handlers, middleware and views behave as they do on a server.
 mod build;
 mod config;
+mod console;
 mod content;
+mod error;
+mod export;
+mod feed;
+mod paths;
+mod plan;
 mod provider;
+mod publish;
+mod site;
 
-pub use build::*;
-pub use config::*;
-pub use content::*;
+pub use build::{BuildContext, BuildOptions, BuildReport, BuildService, BuildStage, BuildTask};
+pub use config::{MarkdownCollection, StaticSiteConfig};
+pub use content::{ContentEntry, ContentRepository};
+pub use error::{BuildError, RenderFailure, Result};
+pub use plan::{ExportSource, ExportTarget, RouteProvider};
 pub use provider::StaticSiteServiceProvider;
-
-#[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-pub struct BuildError(pub String);
-pub type Result<T> = std::result::Result<T, BuildError>;
-impl From<std::io::Error> for BuildError {
-    fn from(e: std::io::Error) -> Self {
-        Self(e.to_string())
-    }
-}
-pub(crate) fn err(message: impl Into<String>) -> BuildError {
-    BuildError(message.into())
-}

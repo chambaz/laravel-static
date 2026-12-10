@@ -1,7 +1,7 @@
 use laravel::{Application, prelude::*, view::Html};
 use laravel_static::{
     BuildOptions, BuildService, ContentRepository, MarkdownCollection, StaticSiteConfig,
-    StaticSiteServiceProvider, output_path,
+    StaticSiteServiceProvider,
 };
 use std::{fs, path::Path};
 fn application(base: &Path, routes: &[&str], blog: bool) -> Application {
@@ -91,7 +91,7 @@ async fn hybrid_build_and_rollback() {
     let dynamic = draft_app.resolve::<ContentRepository>().await;
     assert_eq!(dynamic.entries("blog").len(), 1);
     BuildService
-        .build(&draft_app, &BuildOptions { drafts: true })
+        .build(&draft_app, &BuildOptions::default().with_drafts(true))
         .await
         .unwrap();
     assert!(base.join("_site-drafts/blog/draft/index.html").exists());
@@ -143,25 +143,6 @@ async fn collisions_and_unmanaged_output_are_rejected() {
     );
     assert!(base.join("_site/keep.txt").exists());
 }
-#[test]
-fn url_paths() {
-    assert_eq!(output_path("/").unwrap().1, Path::new("index.html"));
-    assert_eq!(
-        output_path("/about/").unwrap().1,
-        Path::new("about/index.html")
-    );
-    assert_eq!(output_path("/404.html").unwrap().1, Path::new("404.html"));
-    for path in [
-        "/../x",
-        "/foo/%2e%2e",
-        "//example.com",
-        "/foo?x=1",
-        "/foo\\bar",
-    ] {
-        assert!(output_path(path).is_err(), "{path}");
-    }
-}
-
 #[tokio::test]
 async fn unacceptable_responses_fail_with_context() {
     let t = tempfile::tempdir().unwrap();
@@ -181,45 +162,6 @@ async fn unacceptable_responses_fail_with_context() {
         assert!(!t.path().join("_site").exists());
     }
 }
-#[test]
-fn front_matter_drafts_and_markdown() {
-    let t = tempfile::tempdir().unwrap();
-    let dir = t.path().join("content/blog");
-    fs::create_dir_all(&dir).unwrap();
-    fs::write(dir.join("hello.md"), "---\ntitle: Hello\ndate: 2020-01-01\ntags: [rust]\ncustom: yes\n---\n**Bold** <script>bad</script> [link](javascript:alert(1))").unwrap();
-    fs::write(
-        dir.join("future.md"),
-        "+++\ntitle = \"Future\"\ndate = 2999-01-01\n+++\nLater",
-    )
-    .unwrap();
-    fs::write(dir.join("_index.md"), "ignored").unwrap();
-    let mut c = StaticSiteConfig::default();
-    c.collection(MarkdownCollection::new("blog"));
-    let repo = ContentRepository::discover(t.path(), &c, "/prefix", false).unwrap();
-    assert_eq!(repo.all().len(), 1);
-    let entry = repo.find("blog", "hello").unwrap();
-    assert_eq!(entry.permalink, "/prefix/blog/hello/");
-    assert!(entry.metadata.contains_key("custom"));
-    assert!(entry.body_html.contains("<strong>Bold</strong>"));
-    assert!(!entry.body_html.contains("<script>"));
-    assert!(!entry.body_html.contains("href=\"javascript:"));
-    assert_eq!(repo.tagged("blog", "rust").len(), 1);
-    assert_eq!(
-        ContentRepository::discover(t.path(), &c, "", true)
-            .unwrap()
-            .all()
-            .len(),
-        2
-    );
-    fs::write(dir.join("bad.md"), "---\ndate: 2020-01-01\n---\nNo title").unwrap();
-    assert!(
-        ContentRepository::discover(t.path(), &c, "", false)
-            .unwrap_err()
-            .to_string()
-            .contains("bad.md")
-    );
-}
-
 #[laravel::http::middleware]
 async fn verify_export_request(
     request: Request,

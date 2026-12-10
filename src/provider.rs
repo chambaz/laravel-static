@@ -1,61 +1,73 @@
-use crate::{
-    BuildError, BuildOptions, BuildService, ContentRepository, MarkdownCollection, StaticSiteConfig,
-};
+//! The service provider: configuration defaults, services, views and collection routes.
+use crate::{BuildService, ContentRepository, MarkdownCollection, StaticSiteConfig, site::SiteUrl};
 use laravel::{
-    Application,
     config::{Config, Env},
-    console::{Console, command},
     container::{Inject, Registrar},
     foundation::ServiceProvider,
     prelude::*,
     view::{Html, View},
 };
-use std::{future::Future, net::SocketAddr, sync::Arc};
+use std::{future::Future, sync::Arc};
+use tokio::sync::OnceCell;
 
-tokio::task_local! { static SNAPSHOT: ContentRepository; }
+tokio::task_local! {
+    /// The content snapshot of the build that is in progress.
+    static SNAPSHOT: ContentRepository;
+}
+
+/// Runs `future` with `snapshot` as the repository that handlers receive.
 pub(crate) async fn with_snapshot<T>(
     snapshot: ContentRepository,
     future: impl Future<Output = T>,
 ) -> T {
     SNAPSHOT.scope(snapshot, future).await
 }
-fn framework_error(e: BuildError) -> laravel::Error {
-    laravel::Error::msg(e.to_string())
-}
+
+/// Registers Laravel Static in an application.
+///
+/// ```ignore
+/// Application::configure().with_providers(|providers| {
+///     providers.add(StaticSiteServiceProvider);
+/// })
+/// ```
 pub struct StaticSiteServiceProvider;
+
 impl ServiceProvider for StaticSiteServiceProvider {
     fn config(&self, config: &mut Config, _: &Env) {
         config.set(StaticSiteConfig::default());
     }
+
     fn register(&self, app: &mut Registrar) {
         app.discover(env!("CARGO_CRATE_NAME"));
         app.views()
             .namespace("static", laravel::embed!("resources/views"));
         app.instance(BuildService);
-        let dynamic = Arc::new(tokio::sync::OnceCell::<ContentRepository>::new());
+
+        // Outside a build, the repository is read on first use and kept until the process stops.
+        let published = Arc::new(OnceCell::<ContentRepository>::new());
         app.bind(move |app| {
-            let dynamic = Arc::clone(&dynamic);
+            let published = Arc::clone(&published);
             async move {
                 if let Ok(snapshot) = SNAPSHOT.try_with(Clone::clone) {
                     return Ok(snapshot);
                 }
-                let repo = dynamic
+                let repository = published
                     .get_or_try_init(|| async {
-                        let config = app.config().section::<StaticSiteConfig>();
-                        let url = url::Url::parse(&app.config().app.url)
-                            .map_err(|e| laravel::Error::msg(e.to_string()))?;
+                        let config = app.config();
+                        let site = SiteUrl::parse(&config.app.url)?;
                         ContentRepository::discover(
-                            &app.config().app.base_path,
-                            config,
-                            crate::build::prefix(&url),
+                            &config.app.base_path,
+                            config.section::<StaticSiteConfig>(),
+                            site.prefix(),
                             false,
                         )
-                        .map_err(framework_error)
                     })
-                    .await?;
-                Ok(repo.clone())
+                    .await
+                    .map_err(|e| laravel::Error::msg(e.to_string()))?;
+                Ok(repository.clone())
             }
         });
+
         let collections = app
             .config()
             .section::<StaticSiteConfig>()
@@ -63,146 +75,49 @@ impl ServiceProvider for StaticSiteServiceProvider {
             .clone();
         app.routing().routes(move |route| {
             for collection in collections {
-                let c = collection.clone();
-                let pattern = collection.permalink.clone();
+                let collection = Arc::new(collection);
+                let entries = Arc::clone(&collection);
                 route.get(
-                    &pattern,
-                    move |Params(slug): Params<String>, repo: Inject<ContentRepository>| {
-                        let c = c.clone();
-                        async move { post(&c, &repo, &slug) }
+                    &collection.permalink,
+                    move |Params(slug): Params<String>, repository: Inject<ContentRepository>| {
+                        let collection = Arc::clone(&entries);
+                        async move { entry(&collection, &repository, &slug) }
                     },
                 );
                 if let Some((path, template)) = collection.index.clone() {
-                    let c = collection.clone();
-                    let t = template.clone();
-                    route.get(&path, move |repo: Inject<ContentRepository>| {
-                        let c = c.clone();
-                        let t = t.clone();
-                        async move { index(&c, &repo, &t) }
+                    let listing = Arc::clone(&collection);
+                    route.get(&path, move |repository: Inject<ContentRepository>| {
+                        let collection = Arc::clone(&listing);
+                        let template = template.clone();
+                        async move { index(&collection, &repository, &template) }
                     });
                 }
             }
         });
     }
 }
-fn post(c: &MarkdownCollection, repo: &ContentRepository, slug: &str) -> laravel::Result<View> {
-    let page = repo
-        .find(&c.name, slug)
-        .cloned()
+
+fn entry(
+    collection: &MarkdownCollection,
+    repository: &ContentRepository,
+    slug: &str,
+) -> laravel::Result<View> {
+    let page = repository
+        .find(&collection.name, slug)
         .ok_or_else(|| laravel::abort(404))?;
-    Ok(view(
-        &page.template,
-        data! {page=>&page, collection=>&c.name, site=>site_data()},
-    )
-    .with_html("content", Html::raw(page.body_html)))
-}
-fn index(c: &MarkdownCollection, repo: &ContentRepository, template: &str) -> View {
-    let posts = repo.entries(&c.name);
-    view(
-        template,
-        data! {posts,collection=>&c.name,site=>site_data()},
-    )
-}
-fn site_data() -> serde_json::Value {
-    serde_json::json!({"url":laravel::config().app.url,"name":laravel::config().app.name})
+    let data = data! { page => page, collection => &collection.name, site => site_data() };
+    Ok(view(&page.template, data).with_html("content", Html::raw(page.body_html.clone())))
 }
 
-#[command("site:build")]
-pub async fn build(
-    app: &Application,
-    console: &mut Console,
-    #[arg(long)] drafts: bool,
-) -> laravel::Result<()> {
-    console.info("Building static site...");
-    let report = BuildService
-        .build(app, &BuildOptions { drafts })
-        .await
-        .map_err(framework_error)?;
-    console.info(format!(
-        "Published {} pages, {} collections and {} assets to {} in {} ms",
-        report.pages,
-        report.collections,
-        report.assets,
-        report.output.display(),
-        report.elapsed_ms
-    ));
-    Ok(())
+fn index(collection: &MarkdownCollection, repository: &ContentRepository, template: &str) -> View {
+    let posts = repository.entries(&collection.name);
+    view(
+        template,
+        data! { posts, collection => &collection.name, site => site_data() },
+    )
 }
-#[command("site:list")]
-pub async fn list(
-    app: &Application,
-    console: &mut Console,
-    #[arg(long)] drafts: bool,
-) -> laravel::Result<()> {
-    for target in BuildService
-        .check(app, &BuildOptions { drafts })
-        .await
-        .map_err(framework_error)?
-    {
-        console.line(format!(
-            "{}  {}  {}",
-            target.canonical_path,
-            target.source,
-            target.output_path.display()
-        ));
-    }
-    Ok(())
-}
-#[command("site:check")]
-pub async fn check(
-    app: &Application,
-    console: &mut Console,
-    #[arg(long)] drafts: bool,
-) -> laravel::Result<()> {
-    let targets = BuildService
-        .check(app, &BuildOptions { drafts })
-        .await
-        .map_err(framework_error)?;
-    console.info(format!("Validated {} export targets", targets.len()));
-    Ok(())
-}
-#[command("site:serve", long_running)]
-pub async fn serve(
-    app: &Application,
-    console: &mut Console,
-    #[arg(long, default_value_t = 8080)] port: u16,
-    #[arg(long, default_value = "127.0.0.1")] host: std::net::IpAddr,
-    #[arg(long)] drafts: bool,
-) -> laravel::Result<()> {
-    let config = app.config().section::<StaticSiteConfig>();
-    crate::build::config_validate(config).map_err(framework_error)?;
-    let mut relative = config.output.clone();
-    if drafts {
-        let name = format!(
-            "{}-drafts",
-            relative
-                .file_name()
-                .ok_or_else(|| laravel::Error::msg("invalid output"))?
-                .to_string_lossy()
-        );
-        relative.set_file_name(name);
-    }
-    let root = app.config().app.base_path.join(relative);
-    if !root.join(".laravel-static-manifest.json").is_file() {
-        return Err(laravel::Error::msg("Run site:build first"));
-    }
-    let addr = SocketAddr::new(host, port);
-    let listener = tokio::net::TcpListener::bind(addr)
-        .await
-        .map_err(|e| laravel::Error::msg(e.to_string()))?;
-    let url = crate::build::site_url(app).map_err(framework_error)?;
-    let prefix = crate::build::prefix(&url);
-    let service = tower_http::services::ServeDir::new(root);
-    let router = if prefix.is_empty() {
-        axum::Router::new().fallback_service(service)
-    } else {
-        axum::Router::new().nest_service(prefix, service)
-    };
-    console.info(format!("Preview: http://{addr}{prefix}/"));
-    axum::serve(listener, router)
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
-        .await
-        .map_err(|e| laravel::Error::msg(e.to_string()))
+
+fn site_data() -> serde_json::Value {
+    let app = &laravel::config().app;
+    serde_json::json!({ "url": app.url, "name": app.name })
 }

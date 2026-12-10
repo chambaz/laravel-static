@@ -1,19 +1,60 @@
-use crate::{BuildTask, RouteProvider};
-use std::{path::PathBuf, sync::Arc, time::Duration};
+//! Typed configuration for the static site.
+use crate::{
+    BuildError, BuildTask, Result, RouteProvider,
+    paths::{ensure_relative, valid_slug, validate_url_path},
+};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
+/// Top-level directories that an output directory must not replace.
+const RESERVED_OUTPUT: [&str; 9] = [
+    "src",
+    "resources",
+    "target",
+    ".git",
+    ".env",
+    "storage",
+    "config",
+    "content",
+    "public",
+];
+/// Directories that must not be published as assets.
+const PRIVATE_ASSETS: [&str; 5] = ["src", "storage", ".git", ".env", "target"];
+
+/// The static site configuration section.
+///
+/// The service provider registers the defaults. Change them in `with_config`:
+///
+/// ```ignore
+/// config.section_mut::<StaticSiteConfig>().route("/").route("/about");
+/// ```
+///
+/// All paths are relative to the base directory of the application.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct StaticSiteConfig {
+    /// The output directory. The default is `_site`.
     pub output: PathBuf,
+    /// Directories whose files are copied to the output root. The default is `public`.
     pub assets: Vec<PathBuf>,
+    /// The URL paths to export.
     pub routes: Vec<String>,
     pub collections: Vec<MarkdownCollection>,
+    /// Whether to write `sitemap.xml`. The default is true.
     pub sitemap: bool,
+    /// The time limit for one route. The default is 30 seconds.
     pub timeout: Duration,
+    /// The maximum size of one response body in bytes. The default is 16 MiB.
     pub max_body: usize,
     pub providers: Vec<Arc<dyn RouteProvider>>,
     pub tasks: Vec<Arc<dyn BuildTask>>,
-    pub(crate) invalid_expansion: bool,
+    /// Errors from builder calls, reported by `validate`.
+    invalid: Vec<String>,
 }
+
 impl Default for StaticSiteConfig {
     fn default() -> Self {
         Self {
@@ -26,62 +67,163 @@ impl Default for StaticSiteConfig {
             max_body: 16 * 1024 * 1024,
             providers: vec![],
             tasks: vec![],
-            invalid_expansion: false,
+            invalid: vec![],
         }
     }
 }
+
 impl StaticSiteConfig {
     pub fn output_dir(&mut self, path: impl Into<PathBuf>) -> &mut Self {
         self.output = path.into();
         self
     }
+
+    /// Adds one URL path to export, such as `/about`.
     pub fn route(&mut self, path: impl Into<String>) -> &mut Self {
         self.routes.push(path.into());
         self
     }
+
+    /// Adds one URL path for each value, such as `/projects/{slug}` with `["a", "b"]`.
+    ///
+    /// The pattern must contain `{slug}` exactly once.
     pub fn routes_from(
         &mut self,
         pattern: &str,
         values: impl IntoIterator<Item = impl AsRef<str>>,
     ) -> &mut Self {
         if pattern.matches("{slug}").count() != 1 {
-            self.invalid_expansion = true;
+            self.invalid.push(format!(
+                "routes_from pattern {pattern} must contain {{slug}} exactly once"
+            ));
         }
         for value in values {
-            if !crate::content::valid_slug(value.as_ref()) {
-                self.invalid_expansion = true;
+            let value = value.as_ref();
+            if !valid_slug(value) {
+                self.invalid
+                    .push(format!("routes_from value {value:?} is not a valid slug"));
             }
-            self.routes.push(pattern.replace("{slug}", value.as_ref()));
+            self.routes.push(pattern.replace("{slug}", value));
         }
         self
     }
+
     pub fn collection(&mut self, collection: MarkdownCollection) -> &mut Self {
         self.collections.push(collection);
         self
     }
+
+    /// Adds a directory whose files are copied to the output root.
     pub fn asset_dir(&mut self, path: impl Into<PathBuf>) -> &mut Self {
         self.assets.push(path.into());
         self
     }
+
+    /// Adds a provider of URL paths that are known only at build time.
     pub fn route_provider(&mut self, provider: impl RouteProvider + 'static) -> &mut Self {
         self.providers.push(Arc::new(provider));
         self
     }
+
     pub fn build_task(&mut self, task: impl BuildTask + 'static) -> &mut Self {
         self.tasks.push(Arc::new(task));
         self
     }
+
+    /// The output directory for a normal build or for a build with drafts.
+    ///
+    /// A build with drafts writes to a sibling directory with the suffix `-drafts`.
+    pub(crate) fn output_for(&self, drafts: bool) -> PathBuf {
+        match self.output.file_name() {
+            Some(name) if drafts => {
+                let mut name = name.to_owned();
+                name.push("-drafts");
+                self.output.with_file_name(name)
+            }
+            _ => self.output.clone(),
+        }
+    }
+
+    pub(crate) fn validate(&self) -> Result<()> {
+        if let Some(message) = self.invalid.first() {
+            return Err(BuildError::config(message.clone()));
+        }
+        ensure_relative(&self.output)?;
+        if first_component_in(&self.output, &RESERVED_OUTPUT) {
+            return Err(BuildError::config(format!(
+                "output directory {} must not replace an application directory",
+                self.output.display()
+            )));
+        }
+        let mut names = std::collections::BTreeSet::new();
+        for collection in &self.collections {
+            collection.validate()?;
+            if !names.insert(&collection.name) {
+                return Err(BuildError::config(format!(
+                    "duplicate collection {}",
+                    collection.name
+                )));
+            }
+        }
+        for asset in &self.assets {
+            ensure_relative(asset)?;
+            if asset
+                .components()
+                .any(|c| PRIVATE_ASSETS.iter().any(|name| c.as_os_str() == *name))
+            {
+                return Err(BuildError::config(format!(
+                    "asset directory {} is not a public directory",
+                    asset.display()
+                )));
+            }
+        }
+        self.ensure_output_is_separate(&self.output)
+    }
+
+    /// Checks that `output` does not contain, and is not inside, a source directory.
+    pub(crate) fn ensure_output_is_separate(&self, output: &Path) -> Result<()> {
+        let sources = self
+            .assets
+            .iter()
+            .chain(self.collections.iter().map(|c| &c.directory));
+        for source in sources {
+            if source.starts_with(output) || output.starts_with(source) {
+                return Err(BuildError::config(format!(
+                    "output directory {} overlaps source directory {}",
+                    output.display(),
+                    source.display()
+                )));
+            }
+        }
+        Ok(())
+    }
 }
+
+fn first_component_in(path: &Path, names: &[&str]) -> bool {
+    path.components()
+        .next()
+        .is_some_and(|c| names.iter().any(|name| c.as_os_str() == *name))
+}
+
+/// A directory of Markdown files that is published as a set of pages.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct MarkdownCollection {
     pub name: String,
+    /// The source directory. The default is `content/<name>`.
     pub directory: PathBuf,
+    /// The URL pattern of an entry. The default is `/<name>/{slug}/`.
     pub permalink: String,
+    /// The view for an entry. The default is `static::post`.
     pub template: String,
+    /// The URL path and the view of the listing page.
     pub index: Option<(String, String)>,
+    /// The URL path of the RSS feed.
     pub feed: Option<String>,
+    /// Whether raw HTML in Markdown is kept. The default is false.
     pub raw_html: bool,
 }
+
 impl MarkdownCollection {
     pub fn new(name: impl Into<String>) -> Self {
         let name = name.into();
@@ -95,28 +237,173 @@ impl MarkdownCollection {
             raw_html: false,
         }
     }
+
     pub fn directory(mut self, path: impl Into<PathBuf>) -> Self {
         self.directory = path.into();
         self
     }
+
+    /// Sets the URL pattern of an entry. It must have `{slug}` as one full segment.
     pub fn permalink(mut self, path: impl Into<String>) -> Self {
         self.permalink = path.into();
         self
     }
+
     pub fn template(mut self, name: impl Into<String>) -> Self {
         self.template = name.into();
         self
     }
+
+    /// Adds a listing page at `path`, rendered with the view `template`.
     pub fn index(mut self, path: impl Into<String>, template: impl Into<String>) -> Self {
         self.index = Some((path.into(), template.into()));
         self
     }
+
+    /// Adds an RSS feed at `path`. The path must end in `.xml`.
     pub fn feed(mut self, path: impl Into<String>) -> Self {
         self.feed = Some(path.into());
         self
     }
+
+    /// Keeps raw HTML in Markdown. Enable this only for content that you trust.
     pub fn raw_html(mut self, enabled: bool) -> Self {
         self.raw_html = enabled;
         self
+    }
+
+    fn validate(&self) -> Result<()> {
+        let name = &self.name;
+        if !valid_slug(name) {
+            return Err(BuildError::config(format!(
+                "invalid collection name {name:?}"
+            )));
+        }
+        ensure_relative(&self.directory)?;
+        if self.permalink.split('/').filter(|s| *s == "{slug}").count() != 1
+            || self.permalink.matches("{slug}").count() != 1
+        {
+            return Err(BuildError::config(format!(
+                "permalink of collection {name} must have {{slug}} as exactly one segment"
+            )));
+        }
+        validate_url_path(&self.permalink.replace("{slug}", "example"))?;
+        if let Some((path, _)) = &self.index {
+            validate_url_path(path)?;
+        }
+        if let Some(path) = &self.feed {
+            validate_url_path(path)?;
+            if !path.ends_with(".xml") {
+                return Err(BuildError::config(format!(
+                    "feed path {path} of collection {name} must end in .xml"
+                )));
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn error(configure: impl FnOnce(&mut StaticSiteConfig)) -> String {
+        let mut config = StaticSiteConfig::default();
+        configure(&mut config);
+        config.validate().unwrap_err().to_string()
+    }
+
+    #[test]
+    fn defaults_are_valid() {
+        assert!(StaticSiteConfig::default().validate().is_ok());
+    }
+
+    #[test]
+    fn routes_from_expands_one_placeholder() {
+        let mut config = StaticSiteConfig::default();
+        config.routes_from("/projects/{slug}", ["a", "b"]);
+        assert_eq!(config.routes, ["/projects/a", "/projects/b"]);
+        assert!(config.validate().is_ok());
+    }
+
+    #[test]
+    fn routes_from_reports_bad_patterns_and_values() {
+        let pattern = error(|c| {
+            c.routes_from("/projects", ["a"]);
+        });
+        assert!(pattern.contains("/projects"), "{pattern}");
+        let value = error(|c| {
+            c.routes_from("/projects/{slug}", ["a/b"]);
+        });
+        assert!(value.contains("a/b"), "{value}");
+    }
+
+    #[test]
+    fn drafts_use_a_sibling_output_directory() {
+        let mut config = StaticSiteConfig::default();
+        config.output_dir("build/site");
+        assert_eq!(config.output_for(false), Path::new("build/site"));
+        assert_eq!(config.output_for(true), Path::new("build/site-drafts"));
+    }
+
+    #[test]
+    fn rejects_unsafe_output_directories() {
+        for output in ["", "/tmp/site", "../site", "public", "src/site", "content"] {
+            error(|c| {
+                c.output_dir(output);
+            });
+        }
+    }
+
+    #[test]
+    fn rejects_output_that_overlaps_a_source() {
+        let message = error(|c| {
+            c.output_dir("site").asset_dir("site/assets");
+        });
+        assert!(message.contains("overlaps"), "{message}");
+        let mut config = StaticSiteConfig::default();
+        config.asset_dir("_site-drafts/assets");
+        assert!(config.validate().is_ok());
+        assert!(
+            config
+                .ensure_output_is_separate(&config.output_for(true))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn rejects_private_asset_directories() {
+        for asset in ["src", "storage/app", "../public", ".env"] {
+            error(|c| {
+                c.asset_dir(asset);
+            });
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_collections() {
+        for collection in [
+            MarkdownCollection::new("my blog"),
+            MarkdownCollection::new("blog").directory("../content"),
+            MarkdownCollection::new("blog").permalink("/blog/"),
+            MarkdownCollection::new("blog").permalink("/blog/post-{slug}/"),
+            MarkdownCollection::new("blog").permalink("/{slug}/{slug}/"),
+            MarkdownCollection::new("blog").permalink("blog/{slug}"),
+            MarkdownCollection::new("blog").index("/blog?page=1", "blog"),
+            MarkdownCollection::new("blog").feed("/feed"),
+        ] {
+            let name = format!("{collection:?}");
+            let mut config = StaticSiteConfig::default();
+            config.collection(collection);
+            assert!(config.validate().is_err(), "{name}");
+        }
+        let duplicate = error(|c| {
+            c.collection(MarkdownCollection::new("blog"))
+                .collection(MarkdownCollection::new("blog"));
+        });
+        assert!(
+            duplicate.contains("duplicate collection blog"),
+            "{duplicate}"
+        );
     }
 }

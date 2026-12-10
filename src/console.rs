@@ -1,0 +1,114 @@
+//! The `site:*` console commands.
+use crate::{
+    BuildError, BuildOptions, BuildService, StaticSiteConfig, publish::MANIFEST, site::SiteUrl,
+};
+use laravel::{
+    Application,
+    console::{Console, command},
+};
+use std::net::{IpAddr, SocketAddr};
+use tower_http::services::ServeDir;
+
+fn framework_error(error: BuildError) -> laravel::Error {
+    laravel::Error::msg(error.to_string())
+}
+
+/// Build the static site.
+#[command("site:build")]
+pub async fn build(
+    app: &Application,
+    console: &mut Console,
+    #[arg(long)] drafts: bool,
+) -> laravel::Result<()> {
+    console.info("Building static site...");
+    let options = BuildOptions::default().with_drafts(drafts);
+    let report = BuildService
+        .build(app, &options)
+        .await
+        .map_err(framework_error)?;
+    console.info(format!(
+        "Published {} pages, {} collections and {} assets to {} in {} ms",
+        report.pages,
+        report.collections,
+        report.assets,
+        report.output.display(),
+        report.elapsed.as_millis()
+    ));
+    Ok(())
+}
+
+/// List the pages that a build exports.
+#[command("site:list")]
+pub async fn list(
+    app: &Application,
+    console: &mut Console,
+    #[arg(long)] drafts: bool,
+) -> laravel::Result<()> {
+    let options = BuildOptions::default().with_drafts(drafts);
+    let targets = BuildService
+        .check(app, &options)
+        .await
+        .map_err(framework_error)?;
+    for target in targets {
+        console.line(format!(
+            "{}  {}  {}",
+            target.canonical_path,
+            target.source,
+            target.output_path.display()
+        ));
+    }
+    Ok(())
+}
+
+/// Validate the configuration, content and export plan without a build.
+#[command("site:check")]
+pub async fn check(
+    app: &Application,
+    console: &mut Console,
+    #[arg(long)] drafts: bool,
+) -> laravel::Result<()> {
+    let options = BuildOptions::default().with_drafts(drafts);
+    let targets = BuildService
+        .check(app, &options)
+        .await
+        .map_err(framework_error)?;
+    console.info(format!("Validated {} export targets", targets.len()));
+    Ok(())
+}
+
+/// Serve the built site for a local preview.
+#[command("site:serve", long_running)]
+pub async fn serve(
+    app: &Application,
+    console: &mut Console,
+    #[arg(long, default_value_t = 8080)] port: u16,
+    #[arg(long, default_value = "127.0.0.1")] host: IpAddr,
+    #[arg(long)] drafts: bool,
+) -> laravel::Result<()> {
+    let config = app.config().section::<StaticSiteConfig>();
+    config.validate().map_err(framework_error)?;
+    let root = app.config().app.base_path.join(config.output_for(drafts));
+    if !root.join(MANIFEST).is_file() {
+        return Err(laravel::Error::msg(format!(
+            "{} has no build. Run site:build first",
+            root.display()
+        )));
+    }
+    let site = SiteUrl::parse(&app.config().app.url).map_err(framework_error)?;
+    let files = ServeDir::new(root);
+    let router = match site.prefix() {
+        "" => axum::Router::new().fallback_service(files),
+        prefix => axum::Router::new().nest_service(prefix, files),
+    };
+    let address = SocketAddr::new(host, port);
+    let listener = tokio::net::TcpListener::bind(address)
+        .await
+        .map_err(|e| laravel::Error::msg(format!("{address}: {e}")))?;
+    console.info(format!("Preview: http://{address}{}/", site.prefix()));
+    axum::serve(listener, router)
+        .with_graceful_shutdown(async {
+            let _ = tokio::signal::ctrl_c().await;
+        })
+        .await
+        .map_err(|e| laravel::Error::msg(e.to_string()))
+}
