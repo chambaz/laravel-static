@@ -12,7 +12,6 @@ use laravel::Application;
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, VecDeque},
-    fs,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -156,8 +155,7 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     run_tasks(BuildStage::AfterRender, &targets)?;
 
     for asset in &assets {
-        let bytes = fs::read(&asset.source).map_err(|e| BuildError::file(&asset.source, e))?;
-        publish::write_new(staging, &asset.output_path, &bytes)?;
+        publish::copy_new(staging, &asset.output_path, &asset.source)?;
     }
     if config.sitemap {
         let sitemap = feed::sitemap(&site, &targets, &content);

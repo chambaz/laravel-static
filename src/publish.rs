@@ -6,7 +6,7 @@ use crate::{
 use fs2::FileExt;
 use std::{
     fs::{self, File},
-    io::Write,
+    io::{self, Write},
     path::Path,
 };
 use tempfile::TempDir;
@@ -57,22 +57,36 @@ pub(crate) fn scratch() -> Result<TempDir> {
         .map_err(BuildError::Io)
 }
 
-/// Writes a new file below `root`. It is an error if the file exists.
-pub(crate) fn write_new(root: &Path, path: &Path, bytes: &[u8]) -> Result<()> {
+/// Creates a new file below `root`. It is an error if the file exists.
+fn create_new(root: &Path, path: &Path) -> Result<File> {
     ensure_relative(path)?;
     ensure_no_symlink(root, path)?;
     let destination = root.join(path);
-    let write = || {
+    let create = || {
         if let Some(parent) = destination.parent() {
             fs::create_dir_all(parent)?;
         }
         fs::OpenOptions::new()
             .write(true)
             .create_new(true)
-            .open(&destination)?
-            .write_all(bytes)
+            .open(&destination)
     };
-    write().map_err(|e| BuildError::file(path, e))
+    create().map_err(|e| BuildError::file(path, e))
+}
+
+/// Writes a new file below `root`. It is an error if the file exists.
+pub(crate) fn write_new(root: &Path, path: &Path, bytes: &[u8]) -> Result<()> {
+    create_new(root, path)?
+        .write_all(bytes)
+        .map_err(|e| BuildError::file(path, e))
+}
+
+/// Copies `source` to a new file below `root`. It is an error if the file exists.
+pub(crate) fn copy_new(root: &Path, path: &Path, source: &Path) -> Result<()> {
+    let mut destination = create_new(root, path)?;
+    let mut source_file = File::open(source).map_err(|e| BuildError::file(source, e))?;
+    io::copy(&mut source_file, &mut destination).map_err(|e| BuildError::file(source, e))?;
+    Ok(())
 }
 
 /// Checks that the output directory is absent, empty, or has a Laravel Static manifest.
@@ -156,6 +170,20 @@ mod tests {
         let error = write_new(root.path(), Path::new("a/b/index.html"), b"two").unwrap_err();
         assert!(error.to_string().contains("a/b/index.html"), "{error}");
         assert!(write_new(root.path(), Path::new("../escape"), b"x").is_err());
+    }
+
+    #[test]
+    fn copy_new_copies_a_file_and_refuses_to_overwrite() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("source.bin");
+        fs::write(&source, [0u8, 159, 255]).unwrap();
+        copy_new(root.path(), Path::new("out/copy.bin"), &source).unwrap();
+        assert_eq!(
+            fs::read(root.path().join("out/copy.bin")).unwrap(),
+            [0, 159, 255]
+        );
+        assert!(copy_new(root.path(), Path::new("out/copy.bin"), &source).is_err());
+        assert!(copy_new(root.path(), Path::new("b.bin"), Path::new("/missing")).is_err());
     }
 
     #[test]

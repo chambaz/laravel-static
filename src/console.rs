@@ -8,7 +8,7 @@ use laravel::{
     console::{Console, command},
 };
 use std::net::{IpAddr, SocketAddr};
-use tower_http::services::ServeDir;
+use tower_http::services::{ServeDir, ServeFile};
 
 fn framework_error(error: BuildError) -> laravel::Error {
     laravel::Error::msg(error.to_string())
@@ -37,6 +37,13 @@ pub async fn build(
         .await
         .map_err(framework_error)?;
     report_broken_links(console, &report);
+    let site = SiteUrl::parse(&app.config().app.url).map_err(framework_error)?;
+    if site.is_local() {
+        console.warn(format!(
+            "APP_URL is {}. The sitemap, feeds and absolute links use this URL. Set APP_URL to the public URL of the site before you deploy",
+            site.as_str()
+        ));
+    }
     console.success(format!(
         "Published {} pages, {} collections and {} assets to {} in {} ms",
         report.targets.len(),
@@ -116,7 +123,7 @@ pub async fn serve(
         )));
     }
     let site = SiteUrl::parse(&app.config().app.url).map_err(framework_error)?;
-    let files = ServeDir::new(root);
+    let files = ServeDir::new(&root).not_found_service(ServeFile::new(root.join("404.html")));
     let router = match site.prefix() {
         "" => axum::Router::new().fallback_service(files),
         prefix => axum::Router::new().nest_service(prefix, files),

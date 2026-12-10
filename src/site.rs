@@ -46,6 +46,16 @@ impl SiteUrl {
         format!("{}{}", self.0, path.trim_start_matches('/'))
     }
 
+    /// Returns true if the host is `localhost` or a loopback address.
+    pub(crate) fn is_local(&self) -> bool {
+        match self.0.host() {
+            Some(url::Host::Domain(domain)) => domain == "localhost",
+            Some(url::Host::Ipv4(address)) => address.is_loopback(),
+            Some(url::Host::Ipv6(address)) => address.is_loopback(),
+            None => false,
+        }
+    }
+
     pub(crate) fn as_str(&self) -> &str {
         self.0.as_str()
     }
@@ -75,6 +85,18 @@ mod tests {
             assert_eq!(site.absolute("/"), "http://localhost:3000/docs/");
             assert_eq!(site.absolute("/a/"), "http://localhost:3000/docs/a/");
         }
+    }
+
+    #[test]
+    fn detects_local_hosts() {
+        for value in [
+            "http://localhost:3000",
+            "http://127.0.0.1",
+            "http://[::1]:8080",
+        ] {
+            assert!(SiteUrl::parse(value).unwrap().is_local(), "{value}");
+        }
+        assert!(!SiteUrl::parse("https://example.com").unwrap().is_local());
     }
 
     #[test]
