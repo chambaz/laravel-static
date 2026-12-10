@@ -2,6 +2,10 @@
 mod front_matter;
 mod markdown;
 
+pub(crate) use front_matter::DataType;
+use front_matter::EntryData;
+pub use front_matter::Metadata;
+
 use crate::{
     BuildError, MarkdownCollection, Result, StaticSiteConfig,
     paths::{output_path, valid_slug},
@@ -10,7 +14,7 @@ use chrono::{NaiveDate, Utc};
 use laravel::str::Str;
 use serde::Serialize;
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeSet,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -31,13 +35,23 @@ pub struct ContentEntry {
     /// True if the entry is marked as a draft or has a date in the future.
     pub draft: bool,
     pub tags: Vec<String>,
-    /// The `extra` table and all front matter fields that Laravel Static does not use.
-    pub metadata: BTreeMap<String, serde_json::Value>,
     pub template: String,
+    /// The front matter fields that Laravel Static does not read. Read it with [`Self::data`].
+    data: EntryData,
     #[serde(skip_serializing)]
     pub body_html: String,
     #[serde(skip_serializing)]
     pub source_path: PathBuf,
+}
+
+impl ContentEntry {
+    /// The front matter fields that Laravel Static does not read, as the type of the collection.
+    ///
+    /// The type is set with [`MarkdownCollection::front_matter`], and is [`Metadata`] by
+    /// default. Returns `None` if `T` is not the type of the collection.
+    pub fn data<T: 'static>(&self) -> Option<&T> {
+        self.data.get()
+    }
 }
 
 /// A read-only snapshot of all collections, sorted newest first.
@@ -148,8 +162,8 @@ fn read_entry(
         return Err(BuildError::content(path, format!("invalid slug {slug:?}")));
     }
     let (permalink, _) = output_path(&collection.permalink.replace("{slug}", &slug))?;
-    let mut metadata = matter.rest;
-    metadata.extend(matter.extra);
+    let data =
+        (collection.data_type.parse)(matter.data).map_err(|e| BuildError::content(path, e))?;
     Ok(ContentEntry {
         collection: collection.name.clone(),
         permalink,
@@ -160,7 +174,7 @@ fn read_entry(
         updated: matter.updated,
         draft: matter.draft || matter.date.is_some_and(|date| date > today),
         tags: matter.tags,
-        metadata,
+        data,
         template: matter
             .template
             .unwrap_or_else(|| collection.template.clone()),
@@ -207,12 +221,45 @@ mod tests {
         let entry = repo.find("blog", "hello-world").unwrap();
         assert_eq!(entry.permalink, "/blog/hello-world/");
         assert_eq!(entry.template, "static::post");
-        assert!(entry.metadata.contains_key("custom"));
-        assert_eq!(entry.metadata["author"], "Adam");
+        let data: &Metadata = entry.data().unwrap();
+        assert_eq!(data["custom"], "yes");
+        assert_eq!(data["extra"]["author"], "Adam");
+        let page = serde_json::to_value(entry).unwrap();
+        assert_eq!(page["data"]["extra"]["author"], "Adam");
+        assert!(page.get("body_html").is_none());
         assert!(entry.body_html.contains("<strong>Bold</strong>"));
         assert_eq!(repo.tagged("blog", "rust").len(), 1);
         assert!(repo.tagged("blog", "php").is_empty());
         assert!(repo.find("blog", "missing").is_none());
+    }
+
+    #[derive(Debug, serde::Deserialize, Serialize)]
+    struct Post {
+        author: String,
+    }
+
+    #[test]
+    fn typed_collections_check_every_file() {
+        let (temp, mut config) = site(&[
+            (
+                "content/blog/good.md",
+                "---\ntitle: Good\nauthor: Adam\n---\n",
+            ),
+            ("content/blog/bad.md", "---\ntitle: Bad\n---\n"),
+        ]);
+        config.collections[0] = MarkdownCollection::new("blog").front_matter::<Post>();
+        let error = ContentRepository::discover(temp.path(), &config, false)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("bad.md") && error.contains("missing field `author`"),
+            "{error}"
+        );
+        fs::remove_file(temp.path().join("content/blog/bad.md")).unwrap();
+        let repo = ContentRepository::discover(temp.path(), &config, false).unwrap();
+        let entry = repo.find("blog", "good").unwrap();
+        assert_eq!(entry.data::<Post>().unwrap().author, "Adam");
+        assert!(entry.data::<Metadata>().is_none());
     }
 
     #[test]

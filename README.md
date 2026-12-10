@@ -72,7 +72,7 @@ Deploy only the contents of `_site/` to any static host with directory indexes. 
 - `crawl(true)` also exports every page that an exported page links to with `<a href>`. A link that the application cannot render fails the build. Enable it only if all linked pages are public.
 - Paths are relative to the application's base directory. Assets are copied from `public/` by default. Run any Vite build before export.
 - `site:build --drafts` writes a separate `_site-drafts/` directory. Preview it with `site:serve --drafts`.
-- Content metadata: title (required), description, date, updated, slug, draft, tags, template, extra and other fields.
+- Front matter: Laravel Static reads `title` (required), `description`, `date`, `updated`, `slug`, `draft`, `tags` and `template`. All other fields are the data of the entry. Use `.front_matter::<T>()` to read them into your own type; a file that does not match `T` fails the build.
 - Content is sorted newest first. Future and draft entries are excluded from production.
 - Raw HTML in Markdown is escaped by default. Enable it only for trusted repository content.
 - Builds stage all files before replacing the previous managed output; unmanaged nonempty directories are refused.

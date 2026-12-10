@@ -1,8 +1,10 @@
 //! Typed configuration for the static site.
 use crate::{
-    BuildError, BuildTask, Result, RouteProvider,
+    BuildError, BuildTask, Metadata, Result, RouteProvider,
+    content::DataType,
     paths::{ensure_relative, valid_slug, validate_url_path},
 };
+use serde::{Serialize, de::DeserializeOwned};
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
@@ -234,6 +236,8 @@ pub struct MarkdownCollection {
     pub feed: Option<String>,
     /// Whether raw HTML in Markdown is kept. The default is false.
     pub raw_html: bool,
+    /// The type of the front matter fields that Laravel Static does not read.
+    pub(crate) data_type: DataType,
 }
 
 impl MarkdownCollection {
@@ -247,7 +251,32 @@ impl MarkdownCollection {
             index: None,
             feed: None,
             raw_html: false,
+            data_type: DataType::of::<Metadata>(),
         }
+    }
+
+    /// Reads the front matter of each entry into `T`, and fails the build if a file does not
+    /// match it.
+    ///
+    /// `T` receives every field except the ones that Laravel Static reads: `title`,
+    /// `description`, `date`, `updated`, `slug`, `draft`, `tags` and `template`. Read the value
+    /// with [`ContentEntry::data`]. Templates receive it as `page.data`. Without this call, the
+    /// data is a [`Metadata`] map.
+    ///
+    /// ```ignore
+    /// #[derive(Deserialize, Serialize)]
+    /// struct Post {
+    ///     author: String,
+    /// }
+    ///
+    /// MarkdownCollection::new("blog").front_matter::<Post>()
+    /// ```
+    pub fn front_matter<T>(mut self) -> Self
+    where
+        T: DeserializeOwned + Serialize + Send + Sync + 'static,
+    {
+        self.data_type = DataType::of::<T>();
+        self
     }
 
     pub fn directory(mut self, path: impl Into<PathBuf>) -> Self {

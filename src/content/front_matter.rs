@@ -1,8 +1,10 @@
 //! TOML (`+++`) and YAML (`---`) front matter.
 use chrono::NaiveDate;
-use serde::Deserialize;
-use std::collections::BTreeMap;
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::{Map, Value};
+use std::{any::Any, collections::BTreeMap, fmt, sync::Arc};
 
+/// The fields that Laravel Static reads itself. All other fields are the data of the entry.
 #[derive(Debug, Deserialize)]
 pub(super) struct FrontMatter {
     pub title: String,
@@ -15,10 +17,71 @@ pub(super) struct FrontMatter {
     #[serde(default)]
     pub tags: Vec<String>,
     pub template: Option<String>,
-    #[serde(default)]
-    pub extra: BTreeMap<String, serde_json::Value>,
+    /// All other fields.
     #[serde(flatten)]
-    pub rest: BTreeMap<String, serde_json::Value>,
+    pub data: Map<String, Value>,
+}
+
+/// The front matter fields of an untyped collection that Laravel Static does not read.
+pub type Metadata = BTreeMap<String, Value>;
+
+/// The data of an entry: a value of the type of its collection, and the same value as JSON.
+#[derive(Clone)]
+pub(crate) struct EntryData {
+    value: Arc<dyn Any + Send + Sync>,
+    json: Value,
+}
+
+impl EntryData {
+    pub(crate) fn get<T: 'static>(&self) -> Option<&T> {
+        self.value.downcast_ref()
+    }
+}
+
+impl fmt::Debug for EntryData {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.json.fmt(f)
+    }
+}
+
+impl Serialize for EntryData {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.json.serialize(serializer)
+    }
+}
+
+/// Reads the data of an entry as the type of its collection.
+#[derive(Clone, Copy)]
+pub(crate) struct DataType {
+    pub name: &'static str,
+    pub parse: fn(Map<String, Value>) -> Result<EntryData, String>,
+}
+
+impl DataType {
+    pub(crate) fn of<T>() -> Self
+    where
+        T: DeserializeOwned + Serialize + Send + Sync + 'static,
+    {
+        Self {
+            name: std::any::type_name::<T>(),
+            parse: |data| {
+                let value: T = serde_json::from_value(Value::Object(data))
+                    .map_err(|e| format!("front matter: {e}"))?;
+                // Templates receive the typed value, with its defaults and renamed fields.
+                let json = serde_json::to_value(&value).map_err(|e| e.to_string())?;
+                Ok(EntryData {
+                    value: Arc::new(value),
+                    json,
+                })
+            },
+        }
+    }
+}
+
+impl fmt::Debug for DataType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name)
+    }
 }
 
 /// Splits a content file into its front matter and its Markdown body.
@@ -33,11 +96,16 @@ pub(super) fn parse(source: &str) -> Result<(FrontMatter, &str), String> {
     for line in lines {
         if line.trim() == fence {
             let raw = &source[start..end];
-            let matter = if fence == "+++" {
-                parse_toml(raw)?
+            let value = if fence == "+++" {
+                let table: toml::Table = toml::from_str(raw).map_err(|e| e.to_string())?;
+                toml_to_json(toml::Value::Table(table))
             } else {
-                serde_yaml_ng::from_str(raw).map_err(|e| e.to_string())?
+                match serde_yaml_ng::from_str(raw).map_err(|e| e.to_string())? {
+                    Value::Null => Value::Object(Map::new()),
+                    value => value,
+                }
             };
+            let matter = serde_json::from_value(value).map_err(|e| e.to_string())?;
             return Ok((matter, &source[end + line.len()..]));
         }
         end += line.len();
@@ -45,15 +113,24 @@ pub(super) fn parse(source: &str) -> Result<(FrontMatter, &str), String> {
     Err("unclosed front matter".into())
 }
 
-fn parse_toml(raw: &str) -> Result<FrontMatter, String> {
-    let mut data: toml::Table = toml::from_str(raw).map_err(|e| e.to_string())?;
-    // TOML has a native date type. Serde reads `NaiveDate` from a string.
-    for key in ["date", "updated"] {
-        if let Some(toml::Value::Datetime(date)) = data.get(key) {
-            data.insert(key.into(), toml::Value::String(date.to_string()));
+/// Converts TOML to JSON. A TOML date or date-time becomes a string, such as `"2020-01-02"`.
+fn toml_to_json(value: toml::Value) -> Value {
+    match value {
+        toml::Value::String(text) => Value::String(text),
+        toml::Value::Integer(number) => number.into(),
+        toml::Value::Float(number) => {
+            serde_json::Number::from_f64(number).map_or(Value::Null, Value::Number)
         }
+        toml::Value::Boolean(value) => value.into(),
+        toml::Value::Datetime(date) => date.to_string().into(),
+        toml::Value::Array(items) => items.into_iter().map(toml_to_json).collect(),
+        toml::Value::Table(table) => Value::Object(
+            table
+                .into_iter()
+                .map(|(key, value)| (key, toml_to_json(value)))
+                .collect(),
+        ),
     }
-    data.try_into().map_err(|e: toml::de::Error| e.to_string())
 }
 
 #[cfg(test)]
@@ -62,14 +139,16 @@ mod tests {
 
     #[test]
     fn reads_toml_with_native_dates() {
-        let source = "+++\ntitle = \"Hello\"\ndate = 2020-01-02\nupdated = \"2020-02-03\"\ntags = [\"rust\"]\ncustom = 1\n\n[extra]\nauthor = \"Adam\"\n+++\nBody\n+++\n";
+        let source = "+++\ntitle = \"Hello\"\ndate = 2020-01-02\nupdated = \"2020-02-03\"\ntags = [\"rust\"]\ncustom = 1\n\n[extra]\nauthor = \"Adam\"\nseen = [2021-03-04]\n+++\nBody\n+++\n";
         let (matter, body) = parse(source).unwrap();
         assert_eq!(matter.title, "Hello");
         assert_eq!(matter.date, NaiveDate::from_ymd_opt(2020, 1, 2));
         assert_eq!(matter.updated, NaiveDate::from_ymd_opt(2020, 2, 3));
         assert_eq!(matter.tags, ["rust"]);
-        assert_eq!(matter.rest["custom"], 1);
-        assert_eq!(matter.extra["author"], "Adam");
+        assert_eq!(matter.data["custom"], 1);
+        assert_eq!(matter.data["extra"]["author"], "Adam");
+        assert_eq!(matter.data["extra"]["seen"][0], "2021-03-04");
+        assert!(!matter.data.contains_key("title"));
         assert_eq!(body, "Body\n+++\n");
     }
 
@@ -82,6 +161,7 @@ mod tests {
         assert_eq!(matter.date, NaiveDate::from_ymd_opt(2020, 1, 2));
         assert!(matter.draft);
         assert_eq!(matter.slug.as_deref(), Some("custom"));
+        assert!(matter.data.is_empty());
         assert_eq!(body, "Body");
     }
 
@@ -92,12 +172,48 @@ mod tests {
             ("", "expected TOML"),
             ("---\ntitle: Hello\n", "unclosed"),
             ("+++\ntitle: Hello\n---\n", "unclosed"),
+            ("---\n---\n", "title"),
             ("---\ndate: 2020-01-01\n---\n", "title"),
             ("+++\ntitle = \n+++\n", "TOML"),
-            ("---\ntitle: Hello\ndate: tomorrow\n---\n", "date"),
+            ("---\ntitle: Hello\ndate: tomorrow\n---\n", "input"),
+            ("---\n- a list\n---\n", "sequence"),
         ] {
             let error = parse(source).unwrap_err();
             assert!(error.contains(expected), "{source:?}: {error}");
         }
+    }
+
+    #[derive(Debug, Deserialize, Serialize, PartialEq)]
+    struct Post {
+        author: String,
+        #[serde(default)]
+        featured: bool,
+    }
+
+    #[test]
+    fn typed_data_is_checked_and_keeps_defaults() {
+        let parse = DataType::of::<Post>().parse;
+        let mut data = Map::new();
+        data.insert("author".into(), "Adam".into());
+        let entry = parse(data).unwrap();
+        assert_eq!(
+            entry.get::<Post>(),
+            Some(&Post {
+                author: "Adam".into(),
+                featured: false
+            })
+        );
+        assert_eq!(entry.json["featured"], false);
+        assert!(entry.get::<Metadata>().is_none());
+        let error = parse(Map::new()).unwrap_err();
+        assert!(error.contains("missing field `author`"), "{error}");
+    }
+
+    #[test]
+    fn untyped_data_keeps_every_field() {
+        let mut data = Map::new();
+        data.insert("anything".into(), 1.into());
+        let entry = (DataType::of::<Metadata>().parse)(data).unwrap();
+        assert_eq!(entry.get::<Metadata>().unwrap()["anything"], 1);
     }
 }
