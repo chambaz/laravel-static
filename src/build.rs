@@ -268,6 +268,7 @@ async fn render_pages(
                 site_links
                     .ids
                     .insert(target.canonical_path.clone(), links.ids);
+                target.noindex = links.noindex;
                 (html.into_bytes(), links.anchors, links.resources)
             }
             Rendered::Redirect(location) => {

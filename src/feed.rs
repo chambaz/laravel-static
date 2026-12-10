@@ -257,7 +257,8 @@ fn escape(text: &str) -> String {
 
 /// Builds `sitemap.xml` from the exported pages.
 ///
-/// Drafts, redirects, `/404.html` and files that are not HTML pages are left out.
+/// Drafts, redirects, pages marked `noindex`, `/404.html` and files that are not HTML pages are
+/// left out.
 pub(crate) fn sitemap(
     site: &SiteUrl,
     targets: &[ExportTarget],
@@ -274,6 +275,7 @@ pub(crate) fn sitemap(
     for target in targets {
         if target.request_path == NOT_FOUND_PAGE
             || target.redirect.is_some()
+            || target.noindex
             || !is_page(&target.output_path)
         {
             continue;
@@ -342,11 +344,14 @@ mod tests {
         let (_, content, site) = fixture();
         let mut redirect = target("/moved");
         redirect.redirect = Some("/about/".into());
+        let mut hidden = target("/hidden");
+        hidden.noindex = true;
         let targets = [
             target("/about"),
             target("/404.html"),
             target("/feed.json"),
             redirect,
+            hidden,
             target("/blog/old/"),
             target("/blog/new/"),
             target("/blog/draft/"),
@@ -359,7 +364,7 @@ mod tests {
         assert!(xml.contains(
             "<loc>https://example.com/docs/blog/new/</loc><lastmod>2021-02-03</lastmod>"
         ));
-        for excluded in ["404", "draft", "feed.json", "moved"] {
+        for excluded in ["404", "draft", "feed.json", "moved", "hidden"] {
             assert!(!xml.contains(excluded), "{excluded}: {xml}");
         }
         assert!(xml.ends_with("</urlset>"));

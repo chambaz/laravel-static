@@ -31,6 +31,10 @@ pub struct ExportTarget {
     /// The location that the route redirects to. It is known only after the route is rendered.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub redirect: Option<String>,
+    /// True if the page has `<meta name="robots">` with `noindex`. It is known only after the
+    /// route is rendered.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub noindex: bool,
 }
 
 impl ExportTarget {
@@ -47,6 +51,7 @@ impl ExportTarget {
             output_path,
             source,
             redirect: None,
+            noindex: false,
         })
     }
 }

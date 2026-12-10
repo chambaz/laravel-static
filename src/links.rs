@@ -23,6 +23,8 @@ pub(crate) struct PageLinks {
     pub fragments: Vec<(String, String)>,
     /// The `id` attributes of the page, and the `name` attributes of its `<a>` elements.
     pub ids: HashSet<String>,
+    /// True if the page has `<meta name="robots">` with `noindex`.
+    pub noindex: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -178,6 +180,16 @@ fn rewrite_as(site: &SiteUrl, page: &str, html: &str, form: Form) -> Result<(Str
             element.set_attribute("srcset", &candidates.join(", "))?;
         }
         if tag == "meta"
+            && element
+                .get_attribute("name")
+                .is_some_and(|name| name.eq_ignore_ascii_case("robots"))
+            && element
+                .get_attribute("content")
+                .is_some_and(|content| content.to_ascii_lowercase().contains("noindex"))
+        {
+            links.borrow_mut().noindex = true;
+        }
+        if tag == "meta"
             && let Some(value) = element.get_attribute("content")
             && Url::parse(value.trim()).is_ok()
             && let Some(published) = publish(&value, Kind::Resource)
@@ -202,14 +214,20 @@ fn decode(fragment: &str) -> String {
 }
 
 /// Builds the page that is published for a route that redirects to the published URL `location`.
+///
+/// A script keeps the query and the fragment of the old URL, unless `location` has its own.
+/// Without JavaScript, a meta refresh redirects without them.
 pub(crate) fn redirect_page(location: &str) -> String {
     let url = location
         .replace('&', "&amp;")
         .replace('"', "&quot;")
         .replace('<', "&lt;")
         .replace('>', "&gt;");
+    let script_url = serde_json::to_string(location)
+        .unwrap_or_default()
+        .replace("</", "<\\/");
     format!(
-        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Redirecting</title><meta http-equiv="refresh" content="0; url={url}"><link rel="canonical" href="{url}"><meta name="robots" content="noindex"></head><body><a href="{url}">{url}</a></body></html>"#
+        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Redirecting</title><meta name="robots" content="noindex"><link rel="canonical" href="{url}"><noscript><meta http-equiv="refresh" content="0; url={url}"></noscript><script>const to = new URL({script_url}, location.href); if (!to.search) to.search = location.search; if (!to.hash) to.hash = location.hash; location.replace(to.href);</script></head><body><a href="{url}">{url}</a></body></html>"#
     )
 }
 
@@ -379,8 +397,30 @@ mod tests {
 
     #[test]
     fn redirect_pages_escape_the_location() {
-        let page = redirect_page("/a?b=1&c=\"<>");
-        assert!(page.contains(r#"content="0; url=/a?b=1&amp;c=&quot;&lt;&gt;""#));
-        assert!(page.contains(r#"<link rel="canonical" href="/a?b=1&amp;c=&quot;&lt;&gt;">"#));
+        let page = redirect_page("/a?b=1&c=\"</script>");
+        assert!(page.contains(r#"content="0; url=/a?b=1&amp;c=&quot;&lt;/script&gt;""#));
+        assert!(
+            page.contains(r#"<link rel="canonical" href="/a?b=1&amp;c=&quot;&lt;/script&gt;">"#)
+        );
+        assert!(
+            page.contains(r#"new URL("/a?b=1&c=\"<\/script>", location.href)"#),
+            "{page}"
+        );
+        assert_eq!(page.matches("</script>").count(), 1, "{page}");
+    }
+
+    #[test]
+    fn detects_noindex_pages() {
+        let site = site("https://example.com");
+        let (_, links) = rewrite(
+            &site,
+            "/",
+            r#"<meta name="Robots" content="NOINDEX, follow">"#,
+        )
+        .unwrap();
+        assert!(links.noindex);
+        let (_, links) =
+            rewrite(&site, "/", r#"<meta name="description" content="noindex">"#).unwrap();
+        assert!(!links.noindex);
     }
 }

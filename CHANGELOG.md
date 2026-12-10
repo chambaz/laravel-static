@@ -21,4 +21,5 @@
 - `{path}` permalinks: the URL of an entry follows its directories, such as `/docs/cli/install/`.
 - Code fence titles, GitHub alerts, GitHub-style heading ids, and `ContentEntry::markdown`.
 - The broken link report includes links to fragments that a page does not have.
+- Redirect pages keep the query and the fragment of the old URL. The sitemap leaves out pages marked `noindex`.
 - `site:serve` serves `404.html` for a missing page. `site:build` warns if `APP_URL` is a local address.
