@@ -51,8 +51,8 @@ Rust 1.99 or later is required.
 ```sh
 cd examples/personal-site
 cp .env.example .env
-cargo run -- site:check
-cargo run -- site:list
+cargo run -- site:check   # render every page, change nothing
+cargo run -- site:list    # list the pages of a build
 cargo run -- site:build
 cargo run -- site:serve --port 3000
 ```
@@ -63,9 +63,13 @@ Deploy only the contents of `_site/` to any static host with directory indexes. 
 
 ## Behavior and configuration
 
-- Explicit public GET paths only; 200 HTML responses required. No automatic crawl or redirect following.
-- Clean URLs: `/about` exports to `about/index.html`; explicit `.html` paths remain files.
-- APP_URL supplies the origin and optional deployment prefix; package-generated links preserve the prefix.
+- Only the paths that you configure are exported. Each path is requested with `GET` and must return status 200.
+- Clean URLs: `/about` exports to `about/index.html`. A path with a file extension, such as `/robots.txt` or `/feed.json`, exports to that file with any content type.
+- A route that redirects exports a redirect page. `/404.html` can return status 404.
+- `APP_URL` supplies the origin and an optional deployment prefix, such as `https://example.com/docs`.
+- Links to the site in exported HTML are rewritten to the published URL: `/about` becomes `/docs/about/`. This applies to the attributes `href`, `src`, `srcset`, `poster` and `action`, and to absolute site URLs in `<meta content>`. URLs in CSS, JavaScript and non-HTML files are not rewritten.
+- A build reports each link to a site path that is not in the output.
+- `crawl(true)` also exports every page that an exported page links to with `<a href>`. A link that the application cannot render fails the build. Enable it only if all linked pages are public.
 - Paths are relative to the application's base directory. Assets are copied from `public/` by default. Run any Vite build before export.
 - `site:build --drafts` writes a separate `_site-drafts/` directory. Preview it with `site:serve --drafts`.
 - Content metadata: title (required), description, date, updated, slug, draft, tags, template, extra and other fields.

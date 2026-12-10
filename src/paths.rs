@@ -24,22 +24,43 @@ pub(crate) fn validate_url_path(path: &str) -> Result<()> {
     Ok(())
 }
 
-/// Maps a URL path to its published URL and its output file.
+/// Returns the published URL path of an application path: `/about` becomes `/about/`.
 ///
-/// `/about` becomes `/about/` in `about/index.html`. A path that ends in `.html` stays a file.
+/// A path whose last segment has a file extension, such as `/feed.json`, is not changed. Add a
+/// trailing slash to publish such a path as a page: `/v1.2/`.
+pub(crate) fn published_path(path: &str) -> String {
+    let trimmed = path.trim_end_matches('/');
+    let is_file = trimmed
+        .rsplit('/')
+        .next()
+        .is_some_and(|segment| segment.contains('.'));
+    if is_file && !path.ends_with('/') {
+        trimmed.to_owned()
+    } else {
+        format!("{trimmed}/")
+    }
+}
+
+/// Maps a URL path to its published URL path and its output file.
+///
+/// `/about` becomes `/about/` in `about/index.html`, and `/feed.json` stays `feed.json`.
 pub(crate) fn output_path(path: &str) -> Result<(String, PathBuf)> {
     validate_url_path(path)?;
-    if path == "/" {
-        return Ok(("/".into(), "index.html".into()));
-    }
-    let trimmed = path.trim_matches('/');
-    if trimmed.ends_with(".html") && !path.ends_with('/') {
-        return Ok((format!("/{trimmed}"), trimmed.into()));
-    }
-    Ok((
-        format!("/{trimmed}/"),
-        PathBuf::from(trimmed).join("index.html"),
-    ))
+    let published = published_path(path);
+    let relative = Path::new(published.trim_start_matches('/'));
+    let output = if published.ends_with('/') {
+        relative.join("index.html")
+    } else {
+        relative.to_owned()
+    };
+    Ok((published, output))
+}
+
+/// Returns true if an output file is an HTML page.
+pub(crate) fn is_page(output: &Path) -> bool {
+    output
+        .extension()
+        .is_some_and(|extension| extension == "html")
 }
 
 /// Checks that a filesystem path is relative and cannot leave its root.
@@ -89,12 +110,22 @@ mod tests {
             ("/about/", "/about/", "about/index.html"),
             ("/blog/hello", "/blog/hello/", "blog/hello/index.html"),
             ("/404.html", "/404.html", "404.html"),
-            ("/odd.html/", "/odd.html/", "odd.html/index.html"),
+            ("/feed.json", "/feed.json", "feed.json"),
+            ("/a/robots.txt", "/a/robots.txt", "a/robots.txt"),
+            ("/v1.2/", "/v1.2/", "v1.2/index.html"),
         ] {
             let (canonical, output) = output_path(path).unwrap();
             assert_eq!(canonical, url, "{path}");
             assert_eq!(output, Path::new(file), "{path}");
         }
+    }
+
+    #[test]
+    fn only_html_files_are_pages() {
+        assert!(is_page(Path::new("about/index.html")));
+        assert!(is_page(Path::new("404.html")));
+        assert!(!is_page(Path::new("feed.json")));
+        assert!(!is_page(Path::new("LICENSE")));
     }
 
     #[test]

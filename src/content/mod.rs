@@ -24,7 +24,7 @@ pub struct ContentEntry {
     pub slug: String,
     pub title: String,
     pub description: Option<String>,
-    /// The URL path of the entry, with the deployment prefix.
+    /// The URL path of the entry in the application, such as `/blog/hello/`.
     pub permalink: String,
     pub date: Option<NaiveDate>,
     pub updated: Option<NaiveDate>,
@@ -52,14 +52,8 @@ pub struct ContentRepository {
 impl ContentRepository {
     /// Reads all configured collections below `base`.
     ///
-    /// `prefix` is the deployment prefix of the site. Drafts and future-dated entries are
-    /// included only if `drafts` is true.
-    pub(crate) fn discover(
-        base: &Path,
-        config: &StaticSiteConfig,
-        prefix: &str,
-        drafts: bool,
-    ) -> Result<Self> {
+    /// Drafts and future-dated entries are included only if `drafts` is true.
+    pub(crate) fn discover(base: &Path, config: &StaticSiteConfig, drafts: bool) -> Result<Self> {
         let today = Utc::now().date_naive();
         let mut entries = Vec::new();
         for collection in &config.collections {
@@ -76,7 +70,7 @@ impl ContentRepository {
                 {
                     continue;
                 }
-                let entry = read_entry(file.path(), collection, prefix, today)?;
+                let entry = read_entry(file.path(), collection, today)?;
                 if !slugs.insert(entry.slug.clone()) {
                     return Err(BuildError::content(
                         file.path(),
@@ -136,7 +130,6 @@ impl ContentRepository {
 fn read_entry(
     path: &Path,
     collection: &MarkdownCollection,
-    prefix: &str,
     today: NaiveDate,
 ) -> Result<ContentEntry> {
     let source = std::fs::read_to_string(path).map_err(|e| BuildError::file(path, e))?;
@@ -159,7 +152,7 @@ fn read_entry(
     metadata.extend(matter.extra);
     Ok(ContentEntry {
         collection: collection.name.clone(),
-        permalink: format!("{prefix}{permalink}"),
+        permalink,
         slug,
         title: matter.title,
         description: matter.description,
@@ -195,11 +188,11 @@ mod tests {
 
     fn discover(files: &[(&str, &str)], drafts: bool) -> Result<ContentRepository> {
         let (temp, config) = site(files);
-        ContentRepository::discover(temp.path(), &config, "", drafts)
+        ContentRepository::discover(temp.path(), &config, drafts)
     }
 
     #[test]
-    fn reads_entries_with_metadata_and_prefixed_permalinks() {
+    fn reads_entries_with_metadata_and_permalinks() {
         let (temp, config) = site(&[
             (
                 "content/blog/Hello World.md",
@@ -208,11 +201,11 @@ mod tests {
             ("content/blog/_index.md", "ignored"),
             ("content/blog/notes.txt", "ignored"),
         ]);
-        let repo = ContentRepository::discover(temp.path(), &config, "/prefix", false).unwrap();
+        let repo = ContentRepository::discover(temp.path(), &config, false).unwrap();
         assert_eq!(repo.all().len(), 1);
         assert_eq!(repo.collections(), BTreeSet::from(["blog"]));
         let entry = repo.find("blog", "hello-world").unwrap();
-        assert_eq!(entry.permalink, "/prefix/blog/hello-world/");
+        assert_eq!(entry.permalink, "/blog/hello-world/");
         assert_eq!(entry.template, "static::post");
         assert!(entry.metadata.contains_key("custom"));
         assert_eq!(entry.metadata["author"], "Adam");
@@ -332,7 +325,7 @@ mod tests {
         )
         .unwrap();
         assert!(matches!(
-            ContentRepository::discover(temp.path(), &config, "", false),
+            ContentRepository::discover(temp.path(), &config, false),
             Err(BuildError::Symlink(_))
         ));
     }

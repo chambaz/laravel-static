@@ -5,3 +5,6 @@
 - Native Laravel Rust service provider and commands.
 - In-process application route publishing, Markdown collections, static assets, RSS and sitemap.
 - Staged output, collision validation, build extensions and static preview.
+- Export of non-HTML routes, redirect pages and `/404.html`.
+- Link rewriting for the deployment prefix and trailing slashes, a broken link report, and opt-in crawling.
+- `site:check` renders every page without a change to the output.

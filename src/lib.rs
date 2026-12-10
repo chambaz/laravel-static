@@ -10,13 +10,16 @@ mod content;
 mod error;
 mod export;
 mod feed;
+mod links;
 mod paths;
 mod plan;
 mod provider;
 mod publish;
 mod site;
 
-pub use build::{BuildContext, BuildOptions, BuildReport, BuildService, BuildStage, BuildTask};
+pub use build::{
+    BrokenLink, BuildContext, BuildOptions, BuildReport, BuildService, BuildStage, BuildTask,
+};
 pub use config::{MarkdownCollection, StaticSiteConfig};
 pub use content::{ContentEntry, ContentRepository};
 pub use error::{BuildError, RenderFailure, Result};

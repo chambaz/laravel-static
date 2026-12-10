@@ -13,4 +13,6 @@ Files must begin with TOML (`+++`) or YAML (`---`) front matter. Title is requir
 
 Use `Inject<ContentRepository>` in a custom Laravel handler to query `entries`, `find`, `tagged`, or `all`. The export receives the same immutable content snapshot, including drafts when requested. Dynamic mode caches the published snapshot until restart.
 
+The `permalink` of an entry is its path in the application, such as `/blog/hello/`. The build adds the deployment prefix when it rewrites links.
+
 Entry templates receive `page`, `collection`, `site` and the trusted rendered `content` HTML; listing templates get `posts`, `collection` and `site`. Use normal Laravel MiniJinja template inheritance and package overrides. Markdown raw HTML is escaped by default; opt in via `.raw_html(true)` only for trusted files.

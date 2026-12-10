@@ -28,6 +28,27 @@ pub struct ExportTarget {
     /// The output file relative to the output directory, such as `about/index.html`.
     pub output_path: PathBuf,
     pub source: ExportSource,
+    /// The location that the route redirects to. It is known only after the route is rendered.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub redirect: Option<String>,
+}
+
+impl ExportTarget {
+    /// Creates the target for a URL path, such as `/about`.
+    pub(crate) fn new(path: &str, source: ExportSource) -> Result<Self> {
+        let (canonical_path, output_path) = output_path(path)?;
+        let request_path = match path.trim_end_matches('/') {
+            "" => "/".to_owned(),
+            trimmed => trimmed.to_owned(),
+        };
+        Ok(Self {
+            request_path,
+            canonical_path,
+            output_path,
+            source,
+            redirect: None,
+        })
+    }
 }
 
 /// Where an export target comes from.
@@ -42,6 +63,8 @@ pub enum ExportSource {
     CollectionIndex { collection: String },
     /// One entry of a collection.
     CollectionEntry { collection: String, slug: String },
+    /// A page that a crawl found through a link on the page `from`.
+    Crawled { from: String },
 }
 
 impl fmt::Display for ExportSource {
@@ -51,6 +74,7 @@ impl fmt::Display for ExportSource {
             Self::Programmatic => f.write_str("programmatic"),
             Self::CollectionIndex { collection } => write!(f, "collection:{collection}"),
             Self::CollectionEntry { collection, .. } => write!(f, "markdown:{collection}"),
+            Self::Crawled { .. } => f.write_str("crawled"),
         }
     }
 }
@@ -81,6 +105,8 @@ pub(crate) struct Plan {
     pub site: SiteUrl,
     /// The absolute output directory.
     pub output: PathBuf,
+    /// The output files that are in use. A crawl adds the pages that it finds.
+    pub outputs: OutputPaths,
 }
 
 impl Plan {
@@ -104,7 +130,7 @@ impl Plan {
         for path in sources.chain([&output]) {
             ensure_no_symlink(base, path)?;
         }
-        let content = ContentRepository::discover(base, config, site.prefix(), options.drafts)?;
+        let content = ContentRepository::discover(base, config, options.drafts)?;
 
         let mut candidates: Vec<(String, ExportSource)> = config
             .routes
@@ -143,18 +169,9 @@ impl Plan {
         let mut outputs = OutputPaths::default();
         let mut targets = Vec::with_capacity(candidates.len());
         for (path, source) in candidates {
-            let (canonical_path, output_path) = output_path(&path)?;
-            let request_path = match path.trim_end_matches('/') {
-                "" => "/".to_owned(),
-                trimmed => trimmed.to_owned(),
-            };
-            outputs.insert(&output_path, format!("{request_path} ({source})"))?;
-            targets.push(ExportTarget {
-                request_path,
-                canonical_path,
-                output_path,
-                source,
-            });
+            let target = ExportTarget::new(&path, source)?;
+            outputs.insert_target(&target)?;
+            targets.push(target);
         }
         targets.sort_by(|a, b| a.canonical_path.cmp(&b.canonical_path));
 
@@ -174,6 +191,7 @@ impl Plan {
             assets,
             site,
             output: base.join(output),
+            outputs,
         })
     }
 }
@@ -222,7 +240,7 @@ fn discover_assets(
 /// Paths are compared without ASCII case, because some filesystems ignore case. A file cannot
 /// have the same path as another file or as a directory of another file.
 #[derive(Default)]
-struct OutputPaths {
+pub(crate) struct OutputPaths {
     /// Each file and where it comes from.
     files: HashMap<PathBuf, String>,
     /// Each directory and one file below it.
@@ -230,6 +248,17 @@ struct OutputPaths {
 }
 
 impl OutputPaths {
+    pub(crate) fn insert_target(&mut self, target: &ExportTarget) -> Result<()> {
+        let origin = format!("{} ({})", target.request_path, target.source);
+        self.insert(&target.output_path, origin)
+    }
+
+    /// Returns true if the output file is in use. The comparison ignores ASCII case.
+    pub(crate) fn contains(&self, path: &Path) -> bool {
+        let key = PathBuf::from(path.to_string_lossy().to_ascii_lowercase());
+        self.files.contains_key(&key)
+    }
+
     fn insert(&mut self, path: &Path, origin: impl Into<String>) -> Result<()> {
         ensure_relative(path)?;
         let key = PathBuf::from(path.to_string_lossy().to_ascii_lowercase());

@@ -1,6 +1,8 @@
 //! The sitemap and the RSS feeds.
 use crate::{
-    ContentEntry, ContentRepository, ExportTarget, MarkdownCollection, paths::output_path,
+    ContentEntry, ContentRepository, ExportTarget, MarkdownCollection,
+    export::NOT_FOUND_PAGE,
+    paths::{is_page, output_path},
     site::SiteUrl,
 };
 use std::{collections::HashMap, fmt::Write};
@@ -32,7 +34,9 @@ fn escape(text: &str) -> String {
     output
 }
 
-/// Builds `sitemap.xml` from the export plan. Drafts and `/404.html` are left out.
+/// Builds `sitemap.xml` from the exported pages.
+///
+/// Drafts, redirects, `/404.html` and files that are not HTML pages are left out.
 pub(crate) fn sitemap(
     site: &SiteUrl,
     targets: &[ExportTarget],
@@ -47,11 +51,13 @@ pub(crate) fn sitemap(
         r#"<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">"#,
     );
     for target in targets {
-        if target.request_path == "/404.html" {
+        if target.request_path == NOT_FOUND_PAGE
+            || target.redirect.is_some()
+            || !is_page(&target.output_path)
+        {
             continue;
         }
-        let permalink = format!("{}{}", site.prefix(), target.canonical_path);
-        let entry = entries.get(permalink.as_str());
+        let entry = entries.get(target.canonical_path.as_str());
         if entry.is_some_and(|e| e.draft) {
             continue;
         }
@@ -88,11 +94,7 @@ pub(crate) fn rss(
         .filter(|entry| !entry.draft)
         .filter_map(|entry| Some((entry, entry.date?.and_hms_opt(0, 0, 0)?)));
     for (entry, date) in dated.take(FEED_ITEMS) {
-        let path = entry
-            .permalink
-            .strip_prefix(site.prefix())
-            .unwrap_or(&entry.permalink);
-        let link = escape(&site.absolute(path));
+        let link = escape(&site.absolute(&entry.permalink));
         let _ = write!(
             xml,
             "<item><title>{}</title><link>{link}</link><guid>{link}</guid><description>{}</description><pubDate>{}</pubDate></item>",
@@ -132,8 +134,7 @@ mod tests {
         let mut config = StaticSiteConfig::default();
         config.collection(MarkdownCollection::new("blog").index("/blog", "blog"));
         let site = SiteUrl::parse("https://example.com/docs").unwrap();
-        let content =
-            ContentRepository::discover(temp.path(), &config, site.prefix(), true).unwrap();
+        let content = ContentRepository::discover(temp.path(), &config, true).unwrap();
         (config, content, site)
     }
 
@@ -144,6 +145,7 @@ mod tests {
             canonical_path,
             output_path,
             source: ExportSource::Route,
+            redirect: None,
         }
     }
 
@@ -159,9 +161,13 @@ mod tests {
     #[test]
     fn sitemap_lists_published_pages_with_known_dates() {
         let (_, content, site) = fixture();
+        let mut redirect = target("/moved");
+        redirect.redirect = Some("/about/".into());
         let targets = [
             target("/about"),
             target("/404.html"),
+            target("/feed.json"),
+            redirect,
             target("/blog/old/"),
             target("/blog/new/"),
             target("/blog/draft/"),
@@ -174,7 +180,9 @@ mod tests {
         assert!(xml.contains(
             "<loc>https://example.com/docs/blog/new/</loc><lastmod>2021-02-03</lastmod>"
         ));
-        assert!(!xml.contains("404") && !xml.contains("draft"), "{xml}");
+        for excluded in ["404", "draft", "feed.json", "moved"] {
+            assert!(!xml.contains(excluded), "{excluded}: {xml}");
+        }
         assert!(xml.ends_with("</urlset>"));
     }
 
@@ -204,7 +212,7 @@ mod tests {
         let mut config = StaticSiteConfig::default();
         config.collection(MarkdownCollection::new("blog"));
         let site = SiteUrl::parse("https://example.com").unwrap();
-        let content = ContentRepository::discover(temp.path(), &config, "", false).unwrap();
+        let content = ContentRepository::discover(temp.path(), &config, false).unwrap();
         let xml = rss(&site, &config.collections[0], &content);
         assert_eq!(xml.matches("<item>").count(), 20);
         assert!(xml.contains("<title>Post 25</title>") && !xml.contains("<title>Post 5</title>"));

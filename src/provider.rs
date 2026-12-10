@@ -1,5 +1,5 @@
 //! The service provider: configuration defaults, services, views and collection routes.
-use crate::{BuildService, ContentRepository, MarkdownCollection, StaticSiteConfig, site::SiteUrl};
+use crate::{BuildService, ContentRepository, MarkdownCollection, StaticSiteConfig};
 use laravel::{
     config::{Config, Env},
     container::{Inject, Registrar},
@@ -54,11 +54,9 @@ impl ServiceProvider for StaticSiteServiceProvider {
                 let repository = published
                     .get_or_try_init(|| async {
                         let config = app.config();
-                        let site = SiteUrl::parse(&config.app.url)?;
                         ContentRepository::discover(
                             &config.app.base_path,
                             config.section::<StaticSiteConfig>(),
-                            site.prefix(),
                             false,
                         )
                     })

@@ -30,8 +30,16 @@ pub enum BuildError {
         existing_origin: String,
     },
     /// A route did not return a page that can be published.
-    #[error("failed to render {path}: {reason}")]
-    Render { path: String, reason: RenderFailure },
+    #[error(
+        "failed to render {path}{}: {reason}",
+        linked_from.as_ref().map(|page| format!(" (linked from {page})")).unwrap_or_default()
+    )]
+    Render {
+        path: String,
+        /// The page whose link a crawl followed to find this path.
+        linked_from: Option<String>,
+        reason: RenderFailure,
+    },
     /// A symbolic link was found where only regular files and directories are allowed.
     #[error("symlink not allowed: {}", .0.display())]
     Symlink(PathBuf),

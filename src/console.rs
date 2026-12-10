@@ -1,6 +1,7 @@
 //! The `site:*` console commands.
 use crate::{
-    BuildError, BuildOptions, BuildService, StaticSiteConfig, publish::MANIFEST, site::SiteUrl,
+    BuildError, BuildOptions, BuildReport, BuildService, StaticSiteConfig, publish::MANIFEST,
+    site::SiteUrl,
 };
 use laravel::{
     Application,
@@ -11,6 +12,15 @@ use tower_http::services::ServeDir;
 
 fn framework_error(error: BuildError) -> laravel::Error {
     laravel::Error::msg(error.to_string())
+}
+
+fn report_broken_links(console: &mut Console, report: &BuildReport) {
+    for link in &report.broken_links {
+        console.warn(format!(
+            "Broken link: {} links to {}, which is not in the output",
+            link.linked_from, link.path
+        ));
+    }
 }
 
 /// Build the static site.
@@ -26,9 +36,10 @@ pub async fn build(
         .build(app, &options)
         .await
         .map_err(framework_error)?;
-    console.info(format!(
+    report_broken_links(console, &report);
+    console.success(format!(
         "Published {} pages, {} collections and {} assets to {} in {} ms",
-        report.pages,
+        report.targets.len(),
         report.collections,
         report.assets,
         report.output.display(),
@@ -45,22 +56,27 @@ pub async fn list(
     #[arg(long)] drafts: bool,
 ) -> laravel::Result<()> {
     let options = BuildOptions::default().with_drafts(drafts);
-    let targets = BuildService
+    let report = BuildService
         .check(app, &options)
         .await
         .map_err(framework_error)?;
-    for target in targets {
+    for target in &report.targets {
+        let redirect = target
+            .redirect
+            .as_ref()
+            .map(|location| format!("  -> {location}"))
+            .unwrap_or_default();
         console.line(format!(
-            "{}  {}  {}",
+            "{}  {}  {}{redirect}",
             target.canonical_path,
             target.source,
-            target.output_path.display()
+            target.output_path.display(),
         ));
     }
     Ok(())
 }
 
-/// Validate the configuration, content and export plan without a build.
+/// Render every page and validate the site without a change to the output.
 #[command("site:check")]
 pub async fn check(
     app: &Application,
@@ -68,11 +84,16 @@ pub async fn check(
     #[arg(long)] drafts: bool,
 ) -> laravel::Result<()> {
     let options = BuildOptions::default().with_drafts(drafts);
-    let targets = BuildService
+    let report = BuildService
         .check(app, &options)
         .await
         .map_err(framework_error)?;
-    console.info(format!("Validated {} export targets", targets.len()));
+    report_broken_links(console, &report);
+    console.success(format!(
+        "Validated {} pages and {} assets",
+        report.targets.len(),
+        report.assets
+    ));
     Ok(())
 }
 

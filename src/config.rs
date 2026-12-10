@@ -45,6 +45,8 @@ pub struct StaticSiteConfig {
     pub collections: Vec<MarkdownCollection>,
     /// Whether to write `sitemap.xml`. The default is true.
     pub sitemap: bool,
+    /// Whether to export the pages that exported pages link to. The default is false.
+    pub crawl: bool,
     /// The time limit for one route. The default is 30 seconds.
     pub timeout: Duration,
     /// The maximum size of one response body in bytes. The default is 16 MiB.
@@ -63,6 +65,7 @@ impl Default for StaticSiteConfig {
             routes: vec![],
             collections: vec![],
             sitemap: true,
+            crawl: false,
             timeout: Duration::from_secs(30),
             max_body: 16 * 1024 * 1024,
             providers: vec![],
@@ -110,6 +113,15 @@ impl StaticSiteConfig {
 
     pub fn collection(&mut self, collection: MarkdownCollection) -> &mut Self {
         self.collections.push(collection);
+        self
+    }
+
+    /// Follows the `<a href>` links of each exported page and exports the pages they point to.
+    ///
+    /// The configured routes are the entry points. A link that the application cannot render
+    /// fails the build. Enable this only if every page that is reachable by a link is public.
+    pub fn crawl(&mut self, enabled: bool) -> &mut Self {
+        self.crawl = enabled;
         self
     }
 

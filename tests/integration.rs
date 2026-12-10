@@ -61,7 +61,7 @@ async fn hybrid_build_and_rollback() {
         .scope(async || BuildService.build(&app, &BuildOptions::default()).await)
         .await
         .unwrap();
-    assert_eq!(report.pages, 4);
+    assert_eq!(report.targets.len(), 4);
     let root = base.join("_site");
     assert!(
         fs::read_to_string(root.join("index.html"))
@@ -148,7 +148,6 @@ async fn unacceptable_responses_fail_with_context() {
     let t = tempfile::tempdir().unwrap();
     for (path, expected) in [
         ("/missing", "404"),
-        ("/redirect", "302"),
         ("/failure", "500"),
         ("/json", "text/html"),
     ] {
@@ -229,7 +228,7 @@ async fn native_middleware_injection_and_extensions() {
         .build(&app, &BuildOptions::default())
         .await
         .unwrap();
-    assert_eq!(report.pages, 1);
+    assert_eq!(report.targets.len(), 1);
     assert!(
         fs::read_to_string(t.path().join("_site/projects/rust/index.html"))
             .unwrap()
@@ -348,4 +347,157 @@ async fn symlinked_assets_are_rejected() {
             .to_string()
             .contains("symlink")
     );
+}
+
+fn site(base: &Path, url: &str, configure: fn(&mut StaticSiteConfig)) -> Application {
+    Application::configure()
+        .for_testing(base)
+        .with_env("APP_URL", url)
+        .with_providers(|p| {
+            p.add(StaticSiteServiceProvider);
+        })
+        .with_config(move |c, _| configure(c.section_mut::<StaticSiteConfig>()))
+        .with_routing(|r, _| {
+            r.routes(|r| {
+                r.get("/", || async {
+                    Html::raw(
+                        r#"<link rel="stylesheet" href="/css/site.css"><a href="/about">About</a> <a href="/old">Old</a> <a href="https://laravel.com/docs">External</a> <a href="/files/guide.pdf">Guide</a>"#,
+                    )
+                });
+                r.get("/about", || async {
+                    Html::raw(r#"<a href="/">Home</a> <a href="team">Team</a> <a href="/about?tab=2#top">Tab</a>"#)
+                });
+                r.get("/team", || async { Html::raw("<h1>Team</h1>") });
+                r.get("/lonely", || async { Html::raw(r#"<a href="/nowhere">Nowhere</a>"#) });
+                r.permanent_redirect("/old", "/about");
+                r.get("/robots.txt", || async { "User-agent: *" });
+                r.get("/feed.json", || async { Json(vec!["a", "b"]) });
+            });
+        })
+        .create()
+}
+
+fn read(base: &Path, path: &str) -> String {
+    fs::read_to_string(base.join(path)).unwrap_or_else(|e| panic!("{path}: {e}"))
+}
+
+#[tokio::test]
+async fn files_redirects_and_the_not_found_page_are_exported() {
+    let t = tempfile::tempdir().unwrap();
+    let app = site(t.path(), "https://example.com", |c| {
+        c.route("/robots.txt")
+            .route("/feed.json")
+            .route("/old")
+            .route("/404.html");
+    });
+    let report = BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(read(t.path(), "_site/robots.txt"), "User-agent: *");
+    assert_eq!(read(t.path(), "_site/feed.json"), r#"["a","b"]"#);
+    assert!(t.path().join("_site/404.html").is_file());
+    let redirect = read(t.path(), "_site/old/index.html");
+    assert!(
+        redirect.contains(r#"content="0; url=/about/""#),
+        "{redirect}"
+    );
+    let old = report
+        .targets
+        .iter()
+        .find(|t| t.canonical_path == "/old/")
+        .unwrap();
+    assert_eq!(old.redirect.as_deref(), Some("/about/"));
+    let sitemap = read(t.path(), "_site/sitemap.xml");
+    assert!(!sitemap.contains("<loc>"), "no HTML pages: {sitemap}");
+    assert!(read(t.path(), "_site/.laravel-static-manifest.json").contains(r#""redirect""#));
+}
+
+#[tokio::test]
+async fn links_are_rewritten_for_the_prefix_and_broken_links_are_reported() {
+    let t = tempfile::tempdir().unwrap();
+    fs::create_dir_all(t.path().join("public/css")).unwrap();
+    fs::write(t.path().join("public/css/site.css"), "body{}").unwrap();
+    let app = site(t.path(), "https://example.com/docs", |c| {
+        c.route("/").route("/about");
+    });
+    let report = BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    let home = read(t.path(), "_site/index.html");
+    for expected in [
+        r#"href="/docs/css/site.css""#,
+        r#"href="/docs/about/""#,
+        r#"href="https://laravel.com/docs""#,
+    ] {
+        assert!(home.contains(expected), "{expected}: {home}");
+    }
+    let about = read(t.path(), "_site/about/index.html");
+    for expected in [
+        r#"href="/docs/""#,
+        r#"href="/docs/team/""#,
+        r#"href="/docs/about/?tab=2#top""#,
+    ] {
+        assert!(about.contains(expected), "{expected}: {about}");
+    }
+    let broken: Vec<_> = report
+        .broken_links
+        .iter()
+        .map(|link| (link.path.as_str(), link.linked_from.as_str()))
+        .collect();
+    assert_eq!(
+        broken,
+        [
+            ("/files/guide.pdf", "/"),
+            ("/old/", "/"),
+            ("/team/", "/about/")
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_crawl_exports_linked_pages_and_fails_on_a_broken_link() {
+    let t = tempfile::tempdir().unwrap();
+    fs::create_dir_all(t.path().join("public/files")).unwrap();
+    fs::write(t.path().join("public/files/guide.pdf"), "pdf").unwrap();
+    fs::create_dir_all(t.path().join("public/css")).unwrap();
+    fs::write(t.path().join("public/css/site.css"), "body{}").unwrap();
+    let app = site(t.path(), "https://example.com", |c| {
+        c.route("/").crawl(true);
+    });
+    let report = BuildService
+        .check(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    assert!(!t.path().join("_site").exists(), "a check does not publish");
+    let pages: Vec<_> = report
+        .targets
+        .iter()
+        .map(|t| (t.canonical_path.as_str(), t.source.to_string()))
+        .collect();
+    assert_eq!(
+        pages,
+        [
+            ("/", "route".to_owned()),
+            ("/about/", "crawled".to_owned()),
+            ("/old/", "crawled".to_owned()),
+            ("/team/", "crawled".to_owned()),
+        ]
+    );
+    assert!(report.broken_links.is_empty(), "{:?}", report.broken_links);
+
+    let app = site(t.path(), "https://example.com", |c| {
+        c.route("/lonely").crawl(true);
+    });
+    let error = BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("/nowhere (linked from /lonely/)") && error.contains("404"),
+        "{error}"
+    );
+    assert!(!t.path().join("_site").exists());
 }

@@ -1,0 +1,291 @@
+//! Links in exported HTML: rewriting them for the published site, and collecting them.
+//!
+//! An application writes links for its own router, such as `/about` or
+//! `https://example.com/about`. The published site serves that page at `/about/`, below the
+//! deployment prefix. Each link to the site is rewritten to the published URL.
+use crate::{BuildError, Result, paths::published_path, site::SiteUrl};
+use lol_html::{RewriteStrSettings, element, rewrite_str};
+use std::cell::RefCell;
+use url::Url;
+
+/// The attributes that hold one URL.
+const URL_ATTRIBUTES: [&str; 4] = ["href", "src", "poster", "action"];
+
+/// The links of one page to other paths of the site.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct PageLinks {
+    /// Site paths from `<a href>`, such as `/about/`. These are pages that a crawl can export.
+    pub anchors: Vec<String>,
+    /// Site paths from all other links except form actions, such as `/css/site.css`.
+    pub resources: Vec<String>,
+}
+
+#[derive(Clone, Copy)]
+enum Kind {
+    Anchor,
+    Resource,
+    /// A form action. It is rewritten but not collected, because a static site has no forms.
+    Action,
+}
+
+/// A link to the site, resolved from the page that contains it.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct SiteLink {
+    /// The published URL path without the deployment prefix, such as `/about/`.
+    pub path: String,
+    /// The value to write in the published page.
+    pub published: String,
+}
+
+/// Resolves `link` from the page at `request_path`. Returns `None` for a link to another site,
+/// for a link without a path, such as `#top`, and for a scheme such as `mailto:`.
+pub(crate) fn resolve(site: &SiteUrl, request_path: &str, link: &str) -> Option<SiteLink> {
+    let link = link.trim();
+    if link.is_empty() || link.starts_with(['#', '?']) {
+        return None;
+    }
+    let base = Url::parse(&format!("{}{request_path}", site.origin())).ok()?;
+    let url = base.join(link).ok()?;
+    if url.origin() != base.origin() {
+        return None;
+    }
+    let path = published_path(url.path());
+    let is_absolute = link.starts_with("//") || Url::parse(link).is_ok();
+    let mut published = if is_absolute {
+        site.origin()
+    } else {
+        String::new()
+    };
+    published.push_str(site.prefix());
+    published.push_str(&path);
+    if let Some(query) = url.query() {
+        published.push('?');
+        published.push_str(query);
+    }
+    if let Some(fragment) = url.fragment() {
+        published.push('#');
+        published.push_str(fragment);
+    }
+    Some(SiteLink { path, published })
+}
+
+/// Rewrites the site links of an HTML page and returns the page with its links.
+///
+/// The attributes `href`, `src`, `poster`, `action` and `srcset` of all elements are rewritten.
+/// The `content` of a `<meta>` element is rewritten if it is an absolute URL of the site.
+pub(crate) fn rewrite(
+    site: &SiteUrl,
+    request_path: &str,
+    html: &str,
+) -> Result<(String, PageLinks)> {
+    let links = RefCell::new(PageLinks::default());
+    let publish = |link: &str, kind: Kind| {
+        let resolved = resolve(site, request_path, link)?;
+        match kind {
+            Kind::Anchor => links.borrow_mut().anchors.push(resolved.path),
+            Kind::Resource => links.borrow_mut().resources.push(resolved.path),
+            Kind::Action => {}
+        }
+        Some(resolved.published)
+    };
+    let handler = element!("*", |element| {
+        let tag = element.tag_name();
+        for name in URL_ATTRIBUTES {
+            let Some(value) = element.get_attribute(name) else {
+                continue;
+            };
+            let kind = match (tag.as_str(), name) {
+                ("a", "href") => Kind::Anchor,
+                (_, "action") => Kind::Action,
+                _ => Kind::Resource,
+            };
+            if let Some(published) = publish(&value, kind) {
+                element.set_attribute(name, &published)?;
+            }
+        }
+        if let Some(value) = element.get_attribute("srcset")
+            && !value.contains("data:")
+        {
+            let candidates: Vec<String> = value
+                .split(',')
+                .map(|candidate| {
+                    let candidate = candidate.trim();
+                    let (url, descriptor) = candidate
+                        .split_once(char::is_whitespace)
+                        .unwrap_or((candidate, ""));
+                    let url = publish(url, Kind::Resource).unwrap_or_else(|| url.to_owned());
+                    format!("{url} {descriptor}").trim().to_owned()
+                })
+                .collect();
+            element.set_attribute("srcset", &candidates.join(", "))?;
+        }
+        if tag == "meta"
+            && let Some(value) = element.get_attribute("content")
+            && Url::parse(value.trim()).is_ok()
+            && let Some(published) = publish(&value, Kind::Resource)
+        {
+            element.set_attribute("content", &published)?;
+        }
+        Ok(())
+    });
+    let settings = RewriteStrSettings::new().append_element_content_handler(handler);
+    let html = rewrite_str(html, settings).map_err(|error| BuildError::Render {
+        path: request_path.to_owned(),
+        linked_from: None,
+        reason: crate::RenderFailure::Body(format!("HTML could not be parsed: {error}")),
+    })?;
+    Ok((html, links.into_inner()))
+}
+
+/// Builds the page that is published for a route that redirects to the published URL `location`.
+pub(crate) fn redirect_page(location: &str) -> String {
+    let url = location
+        .replace('&', "&amp;")
+        .replace('"', "&quot;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    format!(
+        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Redirecting</title><meta http-equiv="refresh" content="0; url={url}"><link rel="canonical" href="{url}"><meta name="robots" content="noindex"></head><body><a href="{url}">{url}</a></body></html>"#
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn site(url: &str) -> SiteUrl {
+        SiteUrl::parse(url).unwrap()
+    }
+
+    fn published(site_url: &str, page: &str, link: &str) -> Option<String> {
+        resolve(&site(site_url), page, link).map(|link| link.published)
+    }
+
+    #[test]
+    fn site_links_get_the_prefix_and_keep_their_form() {
+        let root = "https://example.com";
+        let docs = "https://example.com/docs";
+        for (site, link, expected) in [
+            (root, "/about", "/about/"),
+            (root, "/about?page=2#team", "/about/?page=2#team"),
+            (
+                root,
+                "https://example.com/about",
+                "https://example.com/about/",
+            ),
+            (docs, "/", "/docs/"),
+            (docs, "/about", "/docs/about/"),
+            (docs, "/css/site.css?id=1", "/docs/css/site.css?id=1"),
+            (docs, "https://example.com", "https://example.com/docs/"),
+            (
+                docs,
+                "//example.com/about",
+                "https://example.com/docs/about/",
+            ),
+            (docs, "/docs/intro", "/docs/docs/intro/"),
+        ] {
+            assert_eq!(
+                published(site, "/", link).as_deref(),
+                Some(expected),
+                "{link}"
+            );
+        }
+    }
+
+    #[test]
+    fn relative_links_resolve_from_the_application_path() {
+        let site = "https://example.com/docs";
+        assert_eq!(
+            published(site, "/blog/post", "other").as_deref(),
+            Some("/docs/blog/other/")
+        );
+        assert_eq!(
+            published(site, "/blog/post", "../about").as_deref(),
+            Some("/docs/about/")
+        );
+        assert_eq!(
+            published(site, "/blog/post", "image.png").as_deref(),
+            Some("/docs/blog/image.png")
+        );
+    }
+
+    #[test]
+    fn other_links_are_not_changed() {
+        for link in [
+            "",
+            "#top",
+            "?page=2",
+            "https://other.example/about",
+            "http://example.com/about",
+            "https://example.com:8443/about",
+            "mailto:me@example.com",
+            "javascript:void(0)",
+            "data:text/plain,hi",
+            "tel:+123",
+        ] {
+            assert_eq!(published("https://example.com", "/", link), None, "{link}");
+        }
+    }
+
+    #[test]
+    fn rewrites_a_page_and_collects_its_links() {
+        let html = r##"<html><head>
+<link rel="stylesheet" href="/css/site.css">
+<link rel="canonical" href="https://example.com/blog/post">
+<meta property="og:url" content="https://example.com/blog/post">
+<meta name="description" content="/not/a/link">
+</head><body>
+<a href="/about">About</a> <a href="#top">Top</a> <a href="https://laravel.com">Laravel</a>
+<img src="/img/a.png" srcset="/img/a.png 1x, /img/a@2x.png 2x">
+<video poster="/img/p.jpg"></video>
+<form action="/search"></form>
+</body></html>"##;
+        let (output, links) =
+            rewrite(&site("https://example.com/docs"), "/blog/post", html).unwrap();
+        for expected in [
+            r#"href="/docs/css/site.css""#,
+            r#"<link rel="canonical" href="https://example.com/docs/blog/post/">"#,
+            r#"content="https://example.com/docs/blog/post/""#,
+            r#"content="/not/a/link""#,
+            r#"<a href="/docs/about/">"#,
+            r##"<a href="#top">"##,
+            r#"<a href="https://laravel.com">"#,
+            r#"src="/docs/img/a.png""#,
+            r#"srcset="/docs/img/a.png 1x, /docs/img/a@2x.png 2x""#,
+            r#"poster="/docs/img/p.jpg""#,
+            r#"action="/docs/search/""#,
+        ] {
+            assert!(output.contains(expected), "{expected}\n{output}");
+        }
+        assert_eq!(links.anchors, ["/about/"]);
+        assert_eq!(
+            links.resources,
+            [
+                "/css/site.css",
+                "/blog/post/",
+                "/blog/post/",
+                "/img/a.png",
+                "/img/a.png",
+                "/img/a@2x.png",
+                "/img/p.jpg",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_root_site_only_gets_trailing_slashes() {
+        let html = r#"<a href="/about">About</a><a href="/blog/">Blog</a>"#;
+        let (output, _) = rewrite(&site("https://example.com"), "/", html).unwrap();
+        assert_eq!(
+            output,
+            r#"<a href="/about/">About</a><a href="/blog/">Blog</a>"#
+        );
+    }
+
+    #[test]
+    fn redirect_pages_escape_the_location() {
+        let page = redirect_page("/a?b=1&c=\"<>");
+        assert!(page.contains(r#"content="0; url=/a?b=1&amp;c=&quot;&lt;&gt;""#));
+        assert!(page.contains(r#"<link rel="canonical" href="/a?b=1&amp;c=&quot;&lt;&gt;">"#));
+    }
+}

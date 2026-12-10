@@ -49,6 +49,14 @@ pub(crate) fn stage(output: &Path) -> Result<TempDir> {
         .map_err(|e| BuildError::file(parent, e))
 }
 
+/// Creates an empty directory for a build that is not published.
+pub(crate) fn scratch() -> Result<TempDir> {
+    tempfile::Builder::new()
+        .prefix("laravel-static-check-")
+        .tempdir()
+        .map_err(BuildError::Io)
+}
+
 /// Writes a new file below `root`. It is an error if the file exists.
 pub(crate) fn write_new(root: &Path, path: &Path, bytes: &[u8]) -> Result<()> {
     ensure_relative(path)?;
