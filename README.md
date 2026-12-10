@@ -78,7 +78,7 @@ Deploy only the contents of `_site/` to any static host with directory indexes. 
 - Builds stage all files before replacing the previous managed output; unmanaged nonempty directories are refused.
 - Route providers enumerate programmatic paths; build tasks run at BeforeRender, AfterRender or BeforePublish.
 - The build runs handlers and middleware as anonymous requests: choose only public, read-only, deterministic routes. Do not export private or session-specific pages.
-- Dynamic mode uses a lazily initialized repository. Restart the process to load changed content; file watching is deferred.
+- In server mode with `APP_DEBUG=true`, a change to content is read on the next request, and open pages reload when a file of the project changes. `SITE_DRAFTS=true` shows drafts in server mode. See [docs/development.md](docs/development.md).
 
 ## From Zola
 

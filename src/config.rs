@@ -53,6 +53,9 @@ pub struct StaticSiteConfig {
     pub highlighting: Option<Highlighting>,
     /// Whether Markdown writes typographic quotes, dashes and ellipses. The default is false.
     pub smart_punctuation: bool,
+    /// Whether the server shows drafts and future-dated entries. The default is the value of
+    /// `SITE_DRAFTS`, or false. A build includes drafts only with `--drafts`.
+    pub serve_drafts: bool,
     /// The time limit for one route. The default is 30 seconds.
     pub timeout: Duration,
     /// The maximum size of one response body in bytes. The default is 16 MiB.
@@ -74,6 +77,7 @@ impl Default for StaticSiteConfig {
             crawl: false,
             highlighting: None,
             smart_punctuation: false,
+            serve_drafts: false,
             timeout: Duration::from_secs(30),
             max_body: 16 * 1024 * 1024,
             providers: vec![],
@@ -143,6 +147,12 @@ impl StaticSiteConfig {
     /// becomes `–`, and `...` becomes `…`.
     pub fn smart_punctuation(&mut self, enabled: bool) -> &mut Self {
         self.smart_punctuation = enabled;
+        self
+    }
+
+    /// Shows drafts and future-dated entries when the application runs as a server.
+    pub fn serve_drafts(&mut self, enabled: bool) -> &mut Self {
+        self.serve_drafts = enabled;
         self
     }
 

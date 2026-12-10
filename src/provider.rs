@@ -1,7 +1,7 @@
 //! The service provider: configuration defaults, services, views and collection routes.
 use crate::{
     BuildService, ContentEntry, ContentRepository, Feed, MarkdownCollection, StaticSiteConfig,
-    content::Markdown, site::SiteUrl,
+    content::Markdown, dev, site::SiteUrl,
 };
 use axum::http::header;
 use laravel::{
@@ -15,12 +15,57 @@ use laravel::{
     },
 };
 use serde::Serialize;
-use std::{future::Future, sync::Arc};
-use tokio::sync::OnceCell;
+use std::{
+    future::Future,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, PoisonError},
+};
 
 tokio::task_local! {
     /// The content snapshot of the build that is in progress.
     static SNAPSHOT: ContentRepository;
+}
+
+/// Returns true while a build renders pages.
+pub(crate) fn in_build() -> bool {
+    SNAPSHOT.try_with(|_| ()).is_ok()
+}
+
+/// The content outside a build, read on first use.
+///
+/// In debug mode, the content is read again when a file of a collection changes.
+#[derive(Default)]
+struct LiveContent {
+    /// The fingerprint of the collection files, and the content that was read from them.
+    cached: Mutex<Option<(u64, ContentRepository)>>,
+}
+
+impl LiveContent {
+    fn get(
+        &self,
+        base: &Path,
+        config: &StaticSiteConfig,
+        watch: bool,
+    ) -> crate::Result<ContentRepository> {
+        let roots: Vec<PathBuf> = config
+            .collections
+            .iter()
+            .map(|c| base.join(&c.directory))
+            .collect();
+        let stamp = match watch {
+            true => dev::fingerprint(roots.iter().map(PathBuf::as_path), |_| false),
+            false => 0,
+        };
+        let mut cached = self.cached.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((cached_stamp, content)) = cached.as_ref()
+            && *cached_stamp == stamp
+        {
+            return Ok(content.clone());
+        }
+        let content = ContentRepository::discover(base, config, config.serve_drafts)?;
+        *cached = Some((stamp, content.clone()));
+        Ok(content)
+    }
 }
 
 /// Runs `future` with `snapshot` as the repository that handlers receive.
@@ -41,8 +86,10 @@ pub(crate) async fn with_snapshot<T>(
 pub struct StaticSiteServiceProvider;
 
 impl ServiceProvider for StaticSiteServiceProvider {
-    fn config(&self, config: &mut Config, _: &Env) {
-        config.set(StaticSiteConfig::default());
+    fn config(&self, config: &mut Config, env: &Env) {
+        let mut site = StaticSiteConfig::default();
+        site.serve_drafts(env.get("SITE_DRAFTS").unwrap_or(false));
+        config.set(site);
     }
 
     fn register(&self, app: &mut Registrar) {
@@ -65,31 +112,29 @@ impl ServiceProvider for StaticSiteServiceProvider {
             });
         });
         app.instance(BuildService);
+        let debug = app.config().app.debug;
+        if debug {
+            app.middleware().append(dev::live_reload);
+        }
 
-        // Outside a build, the repository is read on first use and kept until the process stops.
-        let published = Arc::new(OnceCell::<ContentRepository>::new());
+        let live = Arc::new(LiveContent::default());
         app.bind(move |app| {
-            let published = Arc::clone(&published);
+            let live = Arc::clone(&live);
             async move {
                 if let Ok(snapshot) = SNAPSHOT.try_with(Clone::clone) {
                     return Ok(snapshot);
                 }
-                let repository = published
-                    .get_or_try_init(|| async {
-                        let config = app.config();
-                        ContentRepository::discover(
-                            &config.app.base_path,
-                            config.section::<StaticSiteConfig>(),
-                            false,
-                        )
-                    })
-                    .await
-                    .map_err(|e| laravel::Error::msg(e.to_string()))?;
-                Ok(repository.clone())
+                let config = app.config();
+                let site = config.section::<StaticSiteConfig>();
+                live.get(&config.app.base_path, site, config.app.debug)
+                    .map_err(|e| laravel::Error::msg(e.to_string()))
             }
         });
 
         app.routing().routes(move |route| {
+            if debug {
+                route.get(dev::VERSION_PATH, dev::current_version);
+            }
             for collection in collections {
                 register_collection(route, Arc::new(collection));
             }

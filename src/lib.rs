@@ -7,6 +7,7 @@ mod build;
 mod config;
 mod console;
 mod content;
+mod dev;
 mod error;
 mod export;
 mod feed;

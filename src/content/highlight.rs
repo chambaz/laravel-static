@@ -113,7 +113,10 @@ mod tests {
             .render("let x = 1;", "js")
             .unwrap();
         assert!(html.contains("light-dark("), "{html}");
-        assert!(!html.contains("color-scheme"), "the page sets the color scheme: {html}");
+        assert!(
+            !html.contains("color-scheme"),
+            "the page sets the color scheme: {html}"
+        );
     }
 
     #[test]
