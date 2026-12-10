@@ -77,12 +77,11 @@ fn registry() -> std::result::Result<&'static Registry, String> {
     static REGISTRY: OnceLock<std::result::Result<Registry, String>> = OnceLock::new();
     REGISTRY
         .get_or_init(|| {
-            let mut registry = Registry::builtin().map_err(|e| e.to_string())?;
             // The built-in grammars refer to some grammars that the set does not have, and Giallo
-            // logs a warning for each. They do not affect the result, so they are not shown.
+            // logs a warning for each when it links them. They do not affect the result, so they
+            // are not shown. The registry is linked when it is loaded.
             let silent = tracing::subscriber::NoSubscriber::default();
-            tracing::subscriber::with_default(silent, || registry.link_grammars());
-            Ok(registry)
+            tracing::subscriber::with_default(silent, Registry::builtin).map_err(|e| e.to_string())
         })
         .as_ref()
         .map_err(|e| format!("the syntax highlighting data could not be loaded: {e}"))
