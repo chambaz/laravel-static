@@ -130,6 +130,8 @@ impl Markdown<'_> {
 
     /// Renders a code block, highlighted if highlighting is on, in a `<figure>` with a caption if
     /// the fence has a title.
+    ///
+    /// The `<pre>` has `tabindex="0"`, so a keyboard can scroll a long line into view.
     fn code_block(&self, code: &str, fence: &Fence) -> Result<String> {
         let block = match self.highlighting {
             Some(highlighting) => highlighting.render(code, &fence.language)?,
@@ -142,6 +144,7 @@ impl Markdown<'_> {
                 escape_html(code)
             ),
         };
+        let block = block.replacen("<pre", "<pre tabindex=\"0\"", 1);
         Ok(match &fence.title {
             Some(title) => format!(
                 "<figure class=\"code-block\"><figcaption>{}</figcaption>{block}</figure>\n",
@@ -382,7 +385,7 @@ mod tests {
         assert_eq!(Fence::parse("title='a b'").title.as_deref(), Some("a b"));
         assert_eq!(Fence::parse("rust title=unquoted").title, None);
         let html = render("```ts title=\"a <b>.ts\"\nlet x = 1;\n```").html;
-        assert!(html.starts_with(r#"<figure class="code-block"><figcaption>a &lt;b&gt;.ts</figcaption><pre><code class="language-ts">"#), "{html}");
+        assert!(html.starts_with(r#"<figure class="code-block"><figcaption>a &lt;b&gt;.ts</figcaption><pre tabindex="0"><code class="language-ts">"#), "{html}");
         assert!(html.trim_end().ends_with("</figure>"), "{html}");
     }
 
@@ -400,11 +403,11 @@ mod tests {
         let source = "```rust,linenos\nfn main() {}\n```\n\n```\n<b>\n```";
         let plain = render(source).html;
         assert!(
-            plain.contains(r#"<pre><code class="language-rust">fn main() {}"#),
+            plain.contains(r#"<pre tabindex="0"><code class="language-rust">fn main() {}"#),
             "{plain}"
         );
         assert!(
-            plain.contains("<pre><code>&lt;b&gt;\n</code></pre>"),
+            plain.contains("<pre tabindex=\"0\"><code>&lt;b&gt;\n</code></pre>"),
             "{plain}"
         );
         let theme = Highlighting::theme("github-dark");
