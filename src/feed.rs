@@ -322,10 +322,10 @@ pub(crate) fn sitemap(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ExportSource, StaticSiteConfig};
+    use crate::{ExportSource, RussetConfig};
     use std::fs;
 
-    fn fixture() -> (StaticSiteConfig, ContentRepository, SiteUrl) {
+    fn fixture() -> (RussetConfig, ContentRepository, SiteUrl) {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path().join("content/blog");
         fs::create_dir_all(&dir).unwrap();
@@ -343,7 +343,7 @@ mod tests {
         ] {
             fs::write(dir.join(file), content).unwrap();
         }
-        let mut config = StaticSiteConfig::default();
+        let mut config = RussetConfig::default();
         config.collection(MarkdownCollection::new("blog").index("/blog", "blog"));
         let site = SiteUrl::parse("https://example.com/docs").unwrap();
         let content = ContentRepository::discover(temp.path(), &config, true).unwrap();
@@ -449,7 +449,7 @@ mod tests {
             let post = format!("---\ntitle: Post {day}\ndate: 2020-01-{day:02}\n---\n");
             fs::write(dir.join(format!("post-{day}.md")), post).unwrap();
         }
-        let mut config = StaticSiteConfig::default();
+        let mut config = RussetConfig::default();
         config.collection(MarkdownCollection::new("blog"));
         let site = SiteUrl::parse("https://example.com").unwrap();
         let content = ContentRepository::discover(temp.path(), &config, false).unwrap();

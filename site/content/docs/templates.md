@@ -44,7 +44,7 @@ The view of a listing receives `posts`, the entries of the page, and `pagination
 
 ## Default views
 
-Without your own views, the collection uses `static::post` and `static::collection`. These are plain pages without styles. To change one, add your own view at `resources/views/vendor/static/post.html`, or set `.template()` and `.index()` to your own views.
+Without your own views, the collection uses `russet::post` and `russet::collection`. These are plain pages without styles. To change one, add your own view at `resources/views/vendor/russet/post.html`, or set `.template()` and `.index()` to your own views.
 
 ## Variables in a view
 

@@ -1,6 +1,6 @@
 //! The `russet:*` console commands.
 use crate::{
-    BrokenLink, BuildError, BuildOptions, BuildService, StaticSiteConfig, publish::MANIFEST,
+    BrokenLink, BuildError, BuildOptions, BuildService, RussetConfig, publish::MANIFEST,
     site::SiteUrl,
 };
 use laravel::{
@@ -136,7 +136,7 @@ pub async fn serve(
     #[arg(long, default_value = "127.0.0.1")] host: IpAddr,
     #[arg(long)] drafts: bool,
 ) -> laravel::Result<()> {
-    let config = app.config().section::<StaticSiteConfig>();
+    let config = app.config().section::<RussetConfig>();
     config.validate().map_err(framework_error)?;
     let root = app.config().app.base_path.join(config.output_for(drafts));
     if !root.join(MANIFEST).is_file() {

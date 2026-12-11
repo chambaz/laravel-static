@@ -22,7 +22,7 @@ Turn on highlighting with the themes of VS Code, from [Giallo](https://github.co
 use russet::Highlighting;
 
 config
-    .section_mut::<StaticSiteConfig>()
+    .section_mut::<RussetConfig>()
     .syntax_highlighting(Highlighting::light_dark("github-light", "github-dark"));
 ```
 

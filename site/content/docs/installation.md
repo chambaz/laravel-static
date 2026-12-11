@@ -16,22 +16,22 @@ Russet does not need Node.js, a database or Redis. If your application uses Vite
 Russet is not on crates.io yet. Add it from Git:
 
 ```shell
-cargo add russet --git https://github.com/chambaz/laravel-static
+cargo add russet --git https://github.com/chambaz/russet
 ```
 
 ## Register the service provider
 
-Add `StaticSiteServiceProvider` to your application in `src/app.rs`. Then turn on `export_routes`, which publishes every route without parameters:
+Add `RussetServiceProvider` to your application in `src/app.rs`. Then turn on `export_routes`, which publishes every route without parameters:
 
 ```rust title="src/app.rs"
-use russet::{StaticSiteConfig, StaticSiteServiceProvider};
+use russet::{RussetConfig, RussetServiceProvider};
 
 Application::configure()
     .with_providers(|providers| {
-        providers.add(StaticSiteServiceProvider);
+        providers.add(RussetServiceProvider);
     })
     .with_config(|config, _| {
-        config.section_mut::<StaticSiteConfig>().export_routes(true);
+        config.section_mut::<RussetConfig>().export_routes(true);
     })
 ```
 

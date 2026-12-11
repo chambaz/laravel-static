@@ -40,7 +40,7 @@ The build records each link of each page, and each `id` of each page. After it w
 `russet:build` reports broken links as warnings. `russet:check` fails on them. To make the build fail too, without a change to the output:
 
 ```rust
-config.section_mut::<StaticSiteConfig>().fail_on_broken_links(true);
+config.section_mut::<RussetConfig>().fail_on_broken_links(true);
 ```
 
 This site turns it on, so each link in this documentation is checked.

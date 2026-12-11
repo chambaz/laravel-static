@@ -1,7 +1,7 @@
 use laravel::{Application, prelude::*, testing::MakesHttpRequests, view::Html};
 use russet::{
     BuildError, BuildOptions, BuildService, ContentRepository, Feed, Highlighting,
-    MarkdownCollection, StaticSiteConfig, StaticSiteServiceProvider,
+    MarkdownCollection, RussetConfig, RussetServiceProvider,
 };
 use std::{fs, path::Path};
 fn application(base: &Path, routes: &[&str], blog: bool) -> Application {
@@ -10,17 +10,17 @@ fn application(base: &Path, routes: &[&str], blog: bool) -> Application {
         .for_testing(base)
         .with_env("APP_URL", "https://example.com")
         .with_providers(|p| {
-            p.add(StaticSiteServiceProvider);
+            p.add(RussetServiceProvider);
         })
         .with_config(move |c, _| {
-            let c = c.section_mut::<StaticSiteConfig>();
+            let c = c.section_mut::<RussetConfig>();
             for route in routes {
                 c.route(route);
             }
             if blog {
                 c.collection(
                     MarkdownCollection::new("blog")
-                        .index("/blog/", "static::collection")
+                        .index("/blog/", "russet::collection")
                         .feed("/rss.xml"),
                 );
             }
@@ -214,10 +214,10 @@ async fn native_middleware_injection_and_extensions() {
         .for_testing(t.path())
         .with_env("APP_URL", "https://example.com/docs/")
         .with_providers(|p| {
-            p.add(StaticSiteServiceProvider);
+            p.add(RussetServiceProvider);
         })
         .with_config(|c, _| {
-            c.section_mut::<StaticSiteConfig>()
+            c.section_mut::<RussetConfig>()
                 .route_provider(Projects)
                 .build_task(AdditionalFile);
         })
@@ -263,10 +263,10 @@ async fn limits_apply_to_route_body_and_time() {
         .for_testing(t.path())
         .with_env("APP_URL", "https://example.com")
         .with_providers(|p| {
-            p.add(StaticSiteServiceProvider);
+            p.add(RussetServiceProvider);
         })
         .with_config(|c, _| {
-            let c = c.section_mut::<StaticSiteConfig>();
+            let c = c.section_mut::<RussetConfig>();
             c.route("/slow");
             c.timeout = std::time::Duration::from_millis(5);
         })
@@ -291,10 +291,10 @@ async fn limits_apply_to_route_body_and_time() {
         .for_testing(t.path())
         .with_env("APP_URL", "https://example.com")
         .with_providers(|p| {
-            p.add(StaticSiteServiceProvider);
+            p.add(RussetServiceProvider);
         })
         .with_config(|c, _| {
-            let c = c.section_mut::<StaticSiteConfig>();
+            let c = c.section_mut::<RussetConfig>();
             c.route("/large");
             c.max_body = 4;
         })
@@ -321,10 +321,10 @@ async fn locked_output_and_asset_conflicts_are_rejected() {
         .for_testing(t.path())
         .with_env("APP_URL", "https://example.com")
         .with_providers(|p| {
-            p.add(StaticSiteServiceProvider);
+            p.add(RussetServiceProvider);
         })
         .with_config(|c, _| {
-            c.section_mut::<StaticSiteConfig>().route("/slow");
+            c.section_mut::<RussetConfig>().route("/slow");
         })
         .with_routing(|r, _| {
             r.routes(|r| {
@@ -392,14 +392,14 @@ async fn symlinked_assets_are_rejected() {
     );
 }
 
-fn site(base: &Path, url: &str, configure: fn(&mut StaticSiteConfig)) -> Application {
+fn site(base: &Path, url: &str, configure: fn(&mut RussetConfig)) -> Application {
     Application::configure()
         .for_testing(base)
         .with_env("APP_URL", url)
         .with_providers(|p| {
-            p.add(StaticSiteServiceProvider);
+            p.add(RussetServiceProvider);
         })
-        .with_config(move |c, _| configure(c.section_mut::<StaticSiteConfig>()))
+        .with_config(move |c, _| configure(c.section_mut::<RussetConfig>()))
         .with_routing(|r, _| {
             r.routes(|r| {
                 r.get("/", || async {
@@ -578,10 +578,10 @@ fn blog(base: &Path, files: &[(&str, &str)]) -> Application {
         .with_env("APP_URL", "https://example.com/site")
         .with_env("APP_NAME", "Example")
         .with_providers(|p| {
-            p.add(StaticSiteServiceProvider);
+            p.add(RussetServiceProvider);
         })
         .with_config(|c, _| {
-            c.section_mut::<StaticSiteConfig>()
+            c.section_mut::<RussetConfig>()
                 .syntax_highlighting(Highlighting::light_dark("github-light", "github-dark"))
                 .collection(
                     MarkdownCollection::new("writing")
@@ -746,11 +746,11 @@ fn dev_site(base: &Path, env: &[(&str, &str)]) -> Application {
         .for_testing(base)
         .with_env("APP_URL", "https://example.com")
         .with_providers(|p| {
-            p.add(StaticSiteServiceProvider);
+            p.add(RussetServiceProvider);
         })
         .with_config(|c, _| {
-            c.section_mut::<StaticSiteConfig>()
-                .collection(MarkdownCollection::new("blog").index("/blog/", "static::collection"));
+            c.section_mut::<RussetConfig>()
+                .collection(MarkdownCollection::new("blog").index("/blog/", "russet::collection"));
         });
     for (key, value) in env {
         builder = builder.with_env(*key, *value);
@@ -817,7 +817,7 @@ async fn outside_debug_mode_the_content_is_read_once() {
 }
 
 #[tokio::test]
-async fn site_drafts_shows_drafts_in_the_server_only() {
+async fn russet_drafts_shows_drafts_in_the_server_only() {
     let t = tempfile::tempdir().unwrap();
     write_post(t.path(), "draft.md", "title: Draft\ndraft: true");
     let hidden = dev_site(t.path(), &[]);
@@ -858,13 +858,13 @@ async fn path_collections_serve_nested_pages_and_bundle_files() {
         .for_testing(t.path())
         .with_env("APP_URL", "https://example.com")
         .with_providers(|p| {
-            p.add(StaticSiteServiceProvider);
+            p.add(RussetServiceProvider);
         })
         .with_config(|c, _| {
-            c.section_mut::<StaticSiteConfig>().collection(
+            c.section_mut::<RussetConfig>().collection(
                 MarkdownCollection::new("docs")
                     .permalink("/docs/{path}/")
-                    .index("/docs/", "static::collection"),
+                    .index("/docs/", "russet::collection"),
             );
         })
         .create();
@@ -918,10 +918,10 @@ async fn links_to_files_relative_redirects_and_base_urls_resolve_like_a_browser(
         .for_testing(t.path())
         .with_env("APP_URL", "https://example.com")
         .with_providers(|p| {
-            p.add(StaticSiteServiceProvider);
+            p.add(RussetServiceProvider);
         })
         .with_config(|c, _| {
-            c.section_mut::<StaticSiteConfig>()
+            c.section_mut::<RussetConfig>()
                 .route("/")
                 .route("/about")
                 .route("/section/old");
@@ -1012,10 +1012,10 @@ async fn a_root_index_publishes_the_start_of_a_path_collection() {
         .for_testing(t.path())
         .with_env("APP_URL", "https://example.com")
         .with_providers(|p| {
-            p.add(StaticSiteServiceProvider);
+            p.add(RussetServiceProvider);
         })
         .with_config(|c, _| {
-            c.section_mut::<StaticSiteConfig>()
+            c.section_mut::<RussetConfig>()
                 .collection(MarkdownCollection::new("docs").permalink("/docs/{path}/"));
         })
         .create();
@@ -1096,14 +1096,14 @@ async fn export_routes_does_not_repeat_collection_pages() {
         .for_testing(t.path())
         .with_env("APP_URL", "https://example.com")
         .with_providers(|p| {
-            p.add(StaticSiteServiceProvider);
+            p.add(RussetServiceProvider);
         })
         .with_config(|c, _| {
-            c.section_mut::<StaticSiteConfig>()
+            c.section_mut::<RussetConfig>()
                 .export_routes(true)
                 .collection(
                     MarkdownCollection::new("blog")
-                        .index("/blog/", "static::collection")
+                        .index("/blog/", "russet::collection")
                         .feed("/blog/rss.xml"),
                 );
         })
@@ -1135,10 +1135,10 @@ fn docs(base: &Path, export_routes: bool) -> Application {
         .for_testing(base)
         .with_env("APP_URL", "https://example.com")
         .with_providers(|p| {
-            p.add(StaticSiteServiceProvider);
+            p.add(RussetServiceProvider);
         })
         .with_config(move |c, _| {
-            c.section_mut::<StaticSiteConfig>()
+            c.section_mut::<RussetConfig>()
                 .export_routes(export_routes)
                 .collection(MarkdownCollection::new("docs").permalink("/docs/{path}/"));
         })
@@ -1153,10 +1153,10 @@ async fn export_routes_publishes_reserved_characters_and_fails_on_an_unsafe_rout
             .for_testing(t.path())
             .with_env("APP_URL", "https://example.com")
             .with_providers(|p| {
-                p.add(StaticSiteServiceProvider);
+                p.add(RussetServiceProvider);
             })
             .with_config(|c, _| {
-                c.section_mut::<StaticSiteConfig>().export_routes(true);
+                c.section_mut::<RussetConfig>().export_routes(true);
             })
             .with_routing(move |r, _| {
                 r.routes(move |r| {
@@ -1261,12 +1261,12 @@ async fn files_without_an_extension_stay_files_in_bundles_crawls_and_feeds() {
         .for_testing(t.path())
         .with_env("APP_URL", "https://example.com")
         .with_providers(|p| {
-            p.add(StaticSiteServiceProvider);
+            p.add(RussetServiceProvider);
         })
         .with_config(|c, _| {
-            c.section_mut::<StaticSiteConfig>().crawl(true).collection(
+            c.section_mut::<RussetConfig>().crawl(true).collection(
                 MarkdownCollection::new("blog")
-                    .index("/blog/", "static::collection")
+                    .index("/blog/", "russet::collection")
                     .feed("/rss.xml"),
             );
         })
@@ -1298,10 +1298,10 @@ async fn an_atom_feed_names_the_site_as_its_author() {
         .with_env("APP_URL", "https://example.com")
         .with_env("APP_NAME", "Adam")
         .with_providers(|p| {
-            p.add(StaticSiteServiceProvider);
+            p.add(RussetServiceProvider);
         })
         .with_config(|c, _| {
-            c.section_mut::<StaticSiteConfig>().collection(
+            c.section_mut::<RussetConfig>().collection(
                 MarkdownCollection::new("blog")
                     .feed(Feed::atom("/blog/atom.xml").title("Adam - Writing"))
                     .feed(Feed::atom("/team.xml").author("The team")),
@@ -1332,10 +1332,10 @@ async fn export_routes_keeps_an_application_route_at_the_root_of_a_path_collecti
         .for_testing(t.path())
         .with_env("APP_URL", "https://example.com")
         .with_providers(|p| {
-            p.add(StaticSiteServiceProvider);
+            p.add(RussetServiceProvider);
         })
         .with_config(|c, _| {
-            c.section_mut::<StaticSiteConfig>()
+            c.section_mut::<RussetConfig>()
                 .export_routes(true)
                 .collection(MarkdownCollection::new("docs").permalink("/docs/{path}/"));
         })

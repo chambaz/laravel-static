@@ -1,12 +1,12 @@
 use laravel::{Application, prelude::*, view::View};
-use russet::{MarkdownCollection, StaticSiteConfig, StaticSiteServiceProvider};
+use russet::{MarkdownCollection, RussetConfig, RussetServiceProvider};
 fn main() -> std::process::ExitCode {
     Application::configure()
         .with_providers(|p| {
-            p.add(StaticSiteServiceProvider);
+            p.add(RussetServiceProvider);
         })
         .with_config(|c, _| {
-            c.section_mut::<StaticSiteConfig>()
+            c.section_mut::<RussetConfig>()
                 .route("/")
                 .route("/about")
                 .route("/projects/rust")

@@ -16,7 +16,7 @@
     </div>
     <div class="mt-2 flex max-w-full items-center gap-3 rounded-lg border bg-muted/50 py-1.5 pr-1.5 pl-4 font-mono text-sm">
       <span class="text-muted-foreground select-none">$</span>
-      <code data-copy-source class="overflow-x-auto whitespace-nowrap">cargo add russet --git https://github.com/chambaz/laravel-static</code>
+      <code data-copy-source class="overflow-x-auto whitespace-nowrap">cargo add russet --git https://github.com/chambaz/russet</code>
       <button type="button" class="{{ button_classes('ghost', 'icon') }} size-7" data-copy aria-label="Copy the command">
         {{ icon("copy", "copy-icon") }}{{ icon("check", "check-icon hidden") }}
       </button>
@@ -30,11 +30,11 @@
         {{ "```rust title=\"src/app.rs\"
 Application::configure()
     .with_providers(|providers| {
-        providers.add(StaticSiteServiceProvider);
+        providers.add(RussetServiceProvider);
     })
     .with_config(|config, _| {
         config
-            .section_mut::<StaticSiteConfig>()
+            .section_mut::<RussetConfig>()
             // Publish every GET route without parameters.
             .export_routes(true)
             .collection(

@@ -9,11 +9,11 @@ A collection is a folder of Markdown files that Russet publishes as pages. It re
 ```rust
 use russet::{Feed, MarkdownCollection};
 
-config.section_mut::<StaticSiteConfig>().collection(
+config.section_mut::<RussetConfig>().collection(
     MarkdownCollection::new("blog")
         .directory("content/blog")       // the default is content/<name>
         .permalink("/blog/{slug}/")      // the default is /<name>/{slug}/
-        .template("blog.post")           // the default is static::post
+        .template("blog.post")           // the default is russet::post
         .index("/blog/", "blog.index")   // a listing page with the view blog.index
         .paginate(10)                    // 10 entries on each listing page
         .feed(Feed::atom("/blog/atom.xml").title("My blog")),

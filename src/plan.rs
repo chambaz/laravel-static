@@ -1,6 +1,6 @@
 //! The export plan: every page and asset of a build, validated before rendering starts.
 use crate::{
-    BuildError, BuildOptions, ContentRepository, Result, StaticSiteConfig,
+    BuildError, BuildOptions, ContentRepository, Result, RussetConfig,
     paths::{
         encode_segment, ensure_no_symlink, ensure_relative, file_output_path, output_path,
         validate_url_path,
@@ -138,7 +138,7 @@ impl Plan {
         app.boot()
             .await
             .map_err(|e| BuildError::Application(e.to_string()))?;
-        let config = app.config().section::<StaticSiteConfig>();
+        let config = app.config().section::<RussetConfig>();
         config.validate()?;
         let base = &app.config().app.base_path;
         let site = SiteUrl::parse(&app.config().app.url)?;

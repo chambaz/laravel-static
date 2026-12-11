@@ -10,7 +10,7 @@ use russet::{ContentRepository, Heading};
 use serde::Serialize;
 
 /// The repository of Russet, for "Edit this page" links.
-const REPOSITORY: &str = "https://github.com/chambaz/laravel-static";
+const REPOSITORY: &str = "https://github.com/chambaz/russet";
 
 /// The data of a documentation page that is not in the page itself.
 #[derive(Serialize)]

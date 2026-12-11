@@ -3,7 +3,7 @@
 //! Each HTML page gets a script that asks for the version of the project once a second, and
 //! reloads the page when the version changes. The version changes when a file of the project
 //! changes, or when the server restarts.
-use crate::StaticSiteConfig;
+use crate::RussetConfig;
 use axum::{
     body::{Body, to_bytes},
     http::{HeaderValue, header},
@@ -64,7 +64,7 @@ pub(crate) fn fingerprint<'a>(
 
 /// The version of the project: the server run and a fingerprint of the files that can change a
 /// page, such as content, views, data and public files.
-pub(crate) fn version(base: &Path, config: &StaticSiteConfig) -> String {
+pub(crate) fn version(base: &Path, config: &RussetConfig) -> String {
     let outputs: Vec<PathBuf> = [config.output_for(false), config.output_for(true)]
         .into_iter()
         .map(|output| base.join(output))
@@ -82,7 +82,7 @@ pub(crate) fn version(base: &Path, config: &StaticSiteConfig) -> String {
 pub(crate) async fn current_version() -> String {
     let config = laravel::config();
     let base = config.app.base_path.clone();
-    let site = config.section::<StaticSiteConfig>().clone();
+    let site = config.section::<RussetConfig>().clone();
     tokio::task::spawn_blocking(move || version(&base, &site))
         .await
         .unwrap_or_default()
@@ -175,7 +175,7 @@ mod tests {
             fs::create_dir_all(base.join(path).parent().unwrap()).unwrap();
             fs::write(base.join(path), "1").unwrap();
         }
-        let config = StaticSiteConfig::default();
+        let config = RussetConfig::default();
         let first = version(base, &config);
         assert_eq!(first, version(base, &config));
         for ignored in [

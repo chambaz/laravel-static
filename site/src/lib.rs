@@ -4,17 +4,17 @@ pub mod navigation;
 
 use laravel::{Application, foundation::ApplicationBuilder, routing::Router};
 use navigation::DocMatter;
-use russet::{Highlighting, MarkdownCollection, StaticSiteConfig, StaticSiteServiceProvider};
+use russet::{Highlighting, MarkdownCollection, RussetConfig, RussetServiceProvider};
 
 /// Configures the application. `main` runs it, and tests create it.
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_providers(|providers| {
-            providers.add(StaticSiteServiceProvider);
+            providers.add(RussetServiceProvider);
         })
         .with_config(|config, _| {
             config
-                .section_mut::<StaticSiteConfig>()
+                .section_mut::<RussetConfig>()
                 .export_routes(true)
                 .fail_on_broken_links(true)
                 .smart_punctuation(true)

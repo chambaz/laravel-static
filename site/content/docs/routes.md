@@ -13,7 +13,7 @@ Each published page is a route of your application. Russet publishes only the ro
 - each redirect route without parameters, such as `route.permanent_redirect("/old", "/new")`.
 
 ```rust
-config.section_mut::<StaticSiteConfig>().export_routes(true);
+config.section_mut::<RussetConfig>().export_routes(true);
 ```
 
 Routes below `/_` are internal to Laravel, and are left out. So are routes for a domain.
@@ -29,7 +29,7 @@ A path can have letters, digits, `-`, `_`, `.`, `~` and the other characters tha
 
 ```rust
 config
-    .section_mut::<StaticSiteConfig>()
+    .section_mut::<RussetConfig>()
     .route("/")
     .route("/about")
     .route("/404.html");
@@ -43,7 +43,7 @@ A route such as `/projects/{slug}` needs concrete values. For a short, fixed lis
 
 ```rust
 config
-    .section_mut::<StaticSiteConfig>()
+    .section_mut::<RussetConfig>()
     .routes_from("/projects/{slug}", ["rust", "laravel", "static-sites"]);
 ```
 
@@ -63,7 +63,7 @@ impl RouteProvider for Products {
     }
 }
 
-config.section_mut::<StaticSiteConfig>().route_provider(Products);
+config.section_mut::<RussetConfig>().route_provider(Products);
 ```
 
 ## Follow links

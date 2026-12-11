@@ -40,7 +40,7 @@ impl BuildTask for Robots {
     }
 }
 
-config.section_mut::<StaticSiteConfig>().build_task(Robots);
+config.section_mut::<RussetConfig>().build_task(Robots);
 ```
 
 | Stage | When it runs |
@@ -53,7 +53,7 @@ config.section_mut::<StaticSiteConfig>().build_task(Robots);
 
 | Field | Value |
 |---|---|
-| `config` | The `StaticSiteConfig`. |
+| `config` | The `RussetConfig`. |
 | `content` | The content repository of the build. |
 | `plan` | The export targets. |
 | `staging` | The folder that becomes the output. Write files here. |

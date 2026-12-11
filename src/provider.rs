@@ -1,6 +1,6 @@
 //! The service provider: configuration defaults, services, views and collection routes.
 use crate::{
-    BuildService, ContentEntry, ContentRepository, Feed, MarkdownCollection, StaticSiteConfig,
+    BuildService, ContentEntry, ContentRepository, Feed, MarkdownCollection, RussetConfig,
     content::Markdown, dev, paths::ensure_relative, site::SiteUrl,
 };
 use axum::http::header;
@@ -44,7 +44,7 @@ impl LiveContent {
     fn get(
         &self,
         base: &Path,
-        config: &StaticSiteConfig,
+        config: &RussetConfig,
         watch: bool,
     ) -> crate::Result<ContentRepository> {
         let roots: Vec<PathBuf> = config
@@ -80,14 +80,14 @@ pub(crate) async fn with_snapshot<T>(
 ///
 /// ```ignore
 /// Application::configure().with_providers(|providers| {
-///     providers.add(StaticSiteServiceProvider);
+///     providers.add(RussetServiceProvider);
 /// })
 /// ```
-pub struct StaticSiteServiceProvider;
+pub struct RussetServiceProvider;
 
-impl ServiceProvider for StaticSiteServiceProvider {
+impl ServiceProvider for RussetServiceProvider {
     fn config(&self, config: &mut Config, env: &Env) {
-        let mut site = StaticSiteConfig::default();
+        let mut site = RussetConfig::default();
         site.serve_drafts(env.get("RUSSET_DRAFTS").unwrap_or(false));
         config.set(site);
     }
@@ -95,8 +95,8 @@ impl ServiceProvider for StaticSiteServiceProvider {
     fn register(&self, app: &mut Registrar) {
         app.discover(env!("CARGO_CRATE_NAME"));
         app.views()
-            .namespace("static", laravel::embed!("resources/views"));
-        let config = app.config().section::<StaticSiteConfig>();
+            .namespace("russet", laravel::embed!("resources/views"));
+        let config = app.config().section::<RussetConfig>();
         let highlighting = config.highlighting.clone();
         let smart_punctuation = config.smart_punctuation;
         let collections = config.collections.clone();
@@ -126,7 +126,7 @@ impl ServiceProvider for StaticSiteServiceProvider {
                     return Ok(snapshot);
                 }
                 let config = app.config();
-                let site = config.section::<StaticSiteConfig>();
+                let site = config.section::<RussetConfig>();
                 live.get(&config.app.base_path, site, config.app.debug)
                     .map_err(|e| laravel::Error::msg(e.to_string()))
             }
@@ -349,7 +349,7 @@ fn feed_response(
     // A feed renders as a route, without the files of the build, so it looks for the file in
     // the asset directories and the page bundles.
     let base = &config.app.base_path;
-    let assets = &config.section::<StaticSiteConfig>().assets;
+    let assets = &config.section::<RussetConfig>().assets;
     let is_file = |path: &str| {
         ensure_relative(Path::new(path)).is_ok()
             && (assets.iter().any(|dir| base.join(dir).join(path).is_file())

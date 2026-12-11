@@ -12,7 +12,7 @@ use front_matter::EntryData;
 pub use front_matter::Metadata;
 
 use crate::{
-    BuildError, MarkdownCollection, Result, StaticSiteConfig,
+    BuildError, MarkdownCollection, Result, RussetConfig,
     paths::{output_path, valid_slug},
 };
 use chrono::{Local, NaiveDate};
@@ -93,7 +93,7 @@ impl ContentRepository {
     /// Reads all configured collections below `base`.
     ///
     /// Drafts and future-dated entries are included only if `drafts` is true.
-    pub(crate) fn discover(base: &Path, config: &StaticSiteConfig, drafts: bool) -> Result<Self> {
+    pub(crate) fn discover(base: &Path, config: &RussetConfig, drafts: bool) -> Result<Self> {
         let today = Local::now().date_naive();
         let markdown = |collection: &MarkdownCollection| Markdown {
             raw_html: collection.raw_html,
@@ -290,14 +290,14 @@ fn bundle_assets(index: &Path) -> Result<Vec<PathBuf>> {
 mod tests {
     use super::*;
 
-    fn site(files: &[(&str, &str)]) -> (tempfile::TempDir, StaticSiteConfig) {
+    fn site(files: &[(&str, &str)]) -> (tempfile::TempDir, RussetConfig) {
         let temp = tempfile::tempdir().unwrap();
         for (path, content) in files {
             let path = temp.path().join(path);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, content).unwrap();
         }
-        let mut config = StaticSiteConfig::default();
+        let mut config = RussetConfig::default();
         config.collection(MarkdownCollection::new("blog"));
         (temp, config)
     }
@@ -322,7 +322,7 @@ mod tests {
         assert_eq!(repo.collections(), BTreeSet::from(["blog"]));
         let entry = repo.find("blog", "hello-world").unwrap();
         assert_eq!(entry.permalink, "/blog/hello-world/");
-        assert_eq!(entry.template, "static::post");
+        assert_eq!(entry.template, "russet::post");
         let data: &Metadata = entry.data().unwrap();
         assert_eq!(data["custom"], "yes");
         assert_eq!(data["extra"]["author"], "Adam");

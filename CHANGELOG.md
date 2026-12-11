@@ -2,7 +2,7 @@
 
 ## 0.1.0 (unreleased)
 
-- The crate is named `russet`. Its commands are `russet:build`, `russet:check`, `russet:list` and `russet:serve`, and `RUSSET_DRAFTS=true` shows drafts in the server. The output manifest is `.russet-manifest.json`; delete an output folder made before the rename once, because a build does not replace a folder without a manifest.
+- The crate is named `russet`. The configuration is `RussetConfig`, the service provider is `RussetServiceProvider`, and the default views are `russet::post` and `russet::collection`, which an application overrides in `resources/views/vendor/russet/`. Its commands are `russet:build`, `russet:check`, `russet:list` and `russet:serve`, and `RUSSET_DRAFTS=true` shows drafts in the server. The output manifest is `.russet-manifest.json`; delete an output folder made before the rename once, because a build does not replace a folder without a manifest.
 - Native Laravel Rust service provider and commands.
 - In-process application route publishing, Markdown collections, static assets, RSS and sitemap.
 - Staged output, collision validation, build extensions and static preview.
@@ -12,11 +12,11 @@
 - Typed front matter: `MarkdownCollection::front_matter::<T>()` and `ContentEntry::data::<T>()`. `ContentEntry::metadata` is replaced by `data`.
 - Page bundles: `index.md` takes its slug from its directory, and its other files are published next to it.
 - Heading ids, `page.toc`, `page.word_count` and `page.reading_time`.
-- Syntax highlighting with `StaticSiteConfig::syntax_highlighting`.
+- Syntax highlighting with `RussetConfig::syntax_highlighting`.
 - Pagination with `MarkdownCollection::paginate`.
 - Atom feeds, feed titles and descriptions, and the full content in feed items. Feeds are routes, so they also work without a build.
 - The template filter `markdown`.
-- `StaticSiteConfig::smart_punctuation`.
+- `RussetConfig::smart_punctuation`.
 - In debug mode, the server reads changed content again and reloads open pages when a file changes. `RUSSET_DRAFTS=true` shows drafts in the server.
 - Relative links resolve from the published URL of a page, such as `/blog/post/`.
 - The build summary uses the singular form for one page, collection or asset.

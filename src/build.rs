@@ -1,6 +1,6 @@
 //! The build service: plan, render, write and publish.
 use crate::{
-    BuildError, ContentRepository, ExportSource, ExportTarget, Result, StaticSiteConfig,
+    BuildError, ContentRepository, ExportSource, ExportTarget, Result, RussetConfig,
     export::{self, Rendered},
     feed,
     links::{self, Linker},
@@ -69,7 +69,7 @@ pub enum BuildStage {
     BeforePublish,
 }
 
-/// A custom step of the build, registered with `StaticSiteConfig::build_task`.
+/// A custom step of the build, registered with `RussetConfig::build_task`.
 pub trait BuildTask: Send + Sync {
     fn name(&self) -> &str;
     fn stage(&self) -> BuildStage;
@@ -79,7 +79,7 @@ pub trait BuildTask: Send + Sync {
 /// The state of the build that a [`BuildTask`] can read.
 #[non_exhaustive]
 pub struct BuildContext<'a> {
-    pub config: &'a StaticSiteConfig,
+    pub config: &'a RussetConfig,
     pub content: &'a ContentRepository,
     /// The export targets. Before the render stage, pages that a crawl finds are not included.
     pub plan: &'a [ExportTarget],
@@ -135,7 +135,7 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
         output,
         mut outputs,
     } = Plan::create(app, options).await?;
-    let config = app.config().section::<StaticSiteConfig>();
+    let config = app.config().section::<RussetConfig>();
     let base = app.config().app.base_path.as_path();
     let (_lock, stage) = if publish {
         let lock = publish::lock(&output)?;
@@ -263,7 +263,7 @@ impl SiteLinks {
 /// Returns the rendered targets, sorted by URL path, and the site links of all pages.
 async fn render_pages(
     app: &Application,
-    config: &StaticSiteConfig,
+    config: &RussetConfig,
     site: &SiteUrl,
     planned: Vec<ExportTarget>,
     outputs: &mut OutputPaths,

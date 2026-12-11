@@ -1,5 +1,5 @@
 //! Renders one route through the application router, without a network listener.
-use crate::{ExportTarget, RenderFailure, StaticSiteConfig, paths::is_page, site::SiteUrl};
+use crate::{ExportTarget, RenderFailure, RussetConfig, paths::is_page, site::SiteUrl};
 use axum::{
     body::{Body, to_bytes},
     extract::ConnectInfo,
@@ -31,7 +31,7 @@ pub(crate) async fn render(
     app: &Application,
     site: &SiteUrl,
     target: &ExportTarget,
-    config: &StaticSiteConfig,
+    config: &RussetConfig,
 ) -> Result<Rendered, RenderFailure> {
     let path = target.request_path.as_str();
     let page = is_page(&target.output_path);

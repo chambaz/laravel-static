@@ -6,7 +6,7 @@
 
 Russet publishes a [Laravel Rust](https://laravel.com/rust) application as a static website. It renders your routes and Markdown collections through the application router, and writes HTML that any static host can serve.
 
-**Documentation: [laravel-static.up.railway.app](https://laravel-static.up.railway.app)**
+**Documentation: [russet.up.railway.app](https://russet.up.railway.app)**
 
 > [!NOTE]
 > Russet is a preview. It works with Laravel Rust 0.3.0 and is not on crates.io yet. It is an independent project, not an official Laravel package.
@@ -16,20 +16,20 @@ Russet publishes a [Laravel Rust](https://laravel.com/rust) application as a sta
 Add the package to a Laravel Rust application:
 
 ```sh
-cargo add russet --git https://github.com/chambaz/laravel-static
+cargo add russet --git https://github.com/chambaz/russet
 ```
 
 Register the service provider, and publish every route without parameters:
 
 ```rust
-use russet::{StaticSiteConfig, StaticSiteServiceProvider};
+use russet::{RussetConfig, RussetServiceProvider};
 
 Application::configure()
     .with_providers(|providers| {
-        providers.add(StaticSiteServiceProvider);
+        providers.add(RussetServiceProvider);
     })
     .with_config(|config, _| {
-        config.section_mut::<StaticSiteConfig>().export_routes(true);
+        config.section_mut::<RussetConfig>().export_routes(true);
     })
 ```
 
@@ -40,16 +40,16 @@ laravel russet:build   # write the site to _site/
 laravel russet:serve   # preview it on http://127.0.0.1:8080
 ```
 
-Upload `_site/` to any static host. Read the [installation guide](https://laravel-static.up.railway.app/docs/installation/) for the next steps.
+Upload `_site/` to any static host. Read the [installation guide](https://russet.up.railway.app/docs/installation/) for the next steps.
 
 ## Features
 
-- [Route export](https://laravel-static.up.railway.app/docs/routes/): routes, redirects and files, with route providers for pages with parameters, and opt-in crawling.
-- [Markdown collections](https://laravel-static.up.railway.app/docs/collections/): typed front matter, page bundles, pagination, and RSS and Atom feeds.
-- [Markdown](https://laravel-static.up.railway.app/docs/markdown/): syntax highlighting, heading anchors, GitHub alerts and safe defaults.
-- [Links](https://laravel-static.up.railway.app/docs/links/): deployment prefixes, trailing slashes, and a check of every link and anchor.
-- [Development](https://laravel-static.up.railway.app/docs/development/): content reload, live reload and drafts in the application server.
-- [Deployment](https://laravel-static.up.railway.app/docs/deployment/): staged builds that replace the output only when every page succeeds.
+- [Route export](https://russet.up.railway.app/docs/routes/): routes, redirects and files, with route providers for pages with parameters, and opt-in crawling.
+- [Markdown collections](https://russet.up.railway.app/docs/collections/): typed front matter, page bundles, pagination, and RSS and Atom feeds.
+- [Markdown](https://russet.up.railway.app/docs/markdown/): syntax highlighting, heading anchors, GitHub alerts and safe defaults.
+- [Links](https://russet.up.railway.app/docs/links/): deployment prefixes, trailing slashes, and a check of every link and anchor.
+- [Development](https://russet.up.railway.app/docs/development/): content reload, live reload and drafts in the application server.
+- [Deployment](https://russet.up.railway.app/docs/deployment/): staged builds that replace the output only when every page succeeds.
 
 ## Repository
 

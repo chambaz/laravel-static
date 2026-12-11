@@ -31,13 +31,13 @@ const PRIVATE_ASSETS: [&str; 5] = ["src", "storage", ".git", ".env", "target"];
 /// The service provider registers the defaults. Change them in `with_config`:
 ///
 /// ```ignore
-/// config.section_mut::<StaticSiteConfig>().route("/").route("/about");
+/// config.section_mut::<RussetConfig>().route("/").route("/about");
 /// ```
 ///
 /// All paths are relative to the base directory of the application.
 #[derive(Clone)]
 #[non_exhaustive]
-pub struct StaticSiteConfig {
+pub struct RussetConfig {
     /// The output directory. The default is `_site`.
     pub output: PathBuf,
     /// Directories whose files are copied to the output root. The default is `public`.
@@ -72,7 +72,7 @@ pub struct StaticSiteConfig {
     invalid: Vec<String>,
 }
 
-impl Default for StaticSiteConfig {
+impl Default for RussetConfig {
     fn default() -> Self {
         Self {
             output: "_site".into(),
@@ -95,7 +95,7 @@ impl Default for StaticSiteConfig {
     }
 }
 
-impl StaticSiteConfig {
+impl RussetConfig {
     pub fn output_dir(&mut self, path: impl Into<PathBuf>) -> &mut Self {
         self.output = path.into();
         self
@@ -288,7 +288,7 @@ pub struct MarkdownCollection {
     /// `{slug}` is the file name, such as `hello` for `content/blog/2026/hello.md`. `{path}` is
     /// the path in the collection directory, such as `2026/hello`.
     pub permalink: String,
-    /// The view for an entry. The default is `static::post`.
+    /// The view for an entry. The default is `russet::post`.
     pub template: String,
     /// The URL path and the view of the listing page.
     pub index: Option<(String, String)>,
@@ -308,7 +308,7 @@ impl MarkdownCollection {
             directory: PathBuf::from("content").join(&name),
             permalink: format!("/{name}/{{slug}}/"),
             name,
-            template: "static::post".into(),
+            template: "russet::post".into(),
             index: None,
             per_page: None,
             feeds: Vec::new(),
@@ -489,20 +489,20 @@ impl MarkdownCollection {
 mod tests {
     use super::*;
 
-    fn error(configure: impl FnOnce(&mut StaticSiteConfig)) -> String {
-        let mut config = StaticSiteConfig::default();
+    fn error(configure: impl FnOnce(&mut RussetConfig)) -> String {
+        let mut config = RussetConfig::default();
         configure(&mut config);
         config.validate().unwrap_err().to_string()
     }
 
     #[test]
     fn defaults_are_valid() {
-        assert!(StaticSiteConfig::default().validate().is_ok());
+        assert!(RussetConfig::default().validate().is_ok());
     }
 
     #[test]
     fn routes_from_expands_one_placeholder() {
-        let mut config = StaticSiteConfig::default();
+        let mut config = RussetConfig::default();
         config.routes_from("/projects/{slug}", ["a", "b"]);
         assert_eq!(config.routes, ["/projects/a", "/projects/b"]);
         assert!(config.validate().is_ok());
@@ -522,7 +522,7 @@ mod tests {
 
     #[test]
     fn drafts_use_a_sibling_output_directory() {
-        let mut config = StaticSiteConfig::default();
+        let mut config = RussetConfig::default();
         config.output_dir("build/site");
         assert_eq!(config.output_for(false), Path::new("build/site"));
         assert_eq!(config.output_for(true), Path::new("build/site-drafts"));
@@ -543,7 +543,7 @@ mod tests {
             c.output_dir("site").asset_dir("site/assets");
         });
         assert!(message.contains("overlaps"), "{message}");
-        let mut config = StaticSiteConfig::default();
+        let mut config = RussetConfig::default();
         config.asset_dir("_site-drafts/assets");
         assert!(config.validate().is_ok());
         assert!(
@@ -565,7 +565,7 @@ mod tests {
     #[test]
     fn path_permalinks_end_with_the_path() {
         for permalink in ["/docs/{path}/", "/docs/{path}", "/{path}/"] {
-            let mut config = StaticSiteConfig::default();
+            let mut config = RussetConfig::default();
             config.collection(MarkdownCollection::new("docs").permalink(permalink));
             assert!(config.validate().is_ok(), "{permalink}");
         }
@@ -611,7 +611,7 @@ mod tests {
                 .paginate(0),
         ] {
             let name = format!("{collection:?}");
-            let mut config = StaticSiteConfig::default();
+            let mut config = RussetConfig::default();
             config.collection(collection);
             assert!(config.validate().is_err(), "{name}");
         }

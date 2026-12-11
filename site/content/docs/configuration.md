@@ -3,16 +3,16 @@ title: Configuration
 description: Every setting of Russet, with its default.
 ---
 
-Change the settings in `with_config`, after you register `StaticSiteServiceProvider`. All paths are relative to the base folder of the application.
+Change the settings in `with_config`, after you register `RussetServiceProvider`. All paths are relative to the base folder of the application.
 
 ```rust
 config
-    .section_mut::<StaticSiteConfig>()
+    .section_mut::<RussetConfig>()
     .export_routes(true)
     .output_dir("_site");
 ```
 
-## StaticSiteConfig
+## RussetConfig
 
 | Method | Default | What it does |
 |---|---|---|
@@ -39,7 +39,7 @@ The fields `sitemap` (default `true`), `timeout` (default 30 seconds) and `max_b
 | `new(name)` | | A collection with a name, such as `blog`. |
 | `directory(path)` | `content/<name>` | The folder of the Markdown files. |
 | `permalink(pattern)` | `/<name>/{slug}/` | The URL of an entry, with `{slug}` or `{path}`. |
-| `template(view)` | `static::post` | The view of an entry. |
+| `template(view)` | `russet::post` | The view of an entry. |
 | `index(path, view)` | None | A listing page. |
 | `paginate(per_page)` | None | Splits the listing into pages. |
 | `feed(feed)` | None | Adds an RSS or Atom feed. |
