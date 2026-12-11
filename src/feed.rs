@@ -2,7 +2,7 @@
 use crate::{
     ContentEntry, ContentRepository, ExportTarget, MarkdownCollection, Result,
     export::NOT_FOUND_PAGE,
-    links,
+    links::Linker,
     paths::{is_page, output_path},
     site::SiteUrl,
 };
@@ -156,7 +156,8 @@ struct Item {
 impl Item {
     /// The content has absolute links, because a feed reader shows it outside the site.
     fn new(site: &SiteUrl, entry: &ContentEntry) -> Result<Self> {
-        let content = links::absolutize(site, &entry.permalink, &entry.body_html)?;
+        let content =
+            Linker::new(site, &|_| false).absolutize(&entry.permalink, &entry.body_html)?;
         Ok(Self {
             title: escape(&entry.title),
             description: escape(entry.description.as_deref().unwrap_or("")),

@@ -55,160 +55,207 @@ enum Form {
     Absolute,
 }
 
-/// Resolves `link` from the page at the published path `page`, such as `/blog/post/`.
-///
-/// Returns `None` for a link to another site, for a link without a path, such as `#top`, and
-/// for a scheme such as `mailto:`.
-pub(crate) fn resolve(site: &SiteUrl, page: &str, link: &str) -> Option<SiteLink> {
-    resolve_as(site, page, link, Form::Keep)
+/// Rewrites links for the published site.
+pub(crate) struct Linker<'a> {
+    site: &'a SiteUrl,
+    /// Returns true if a decoded site path, such as `LICENSE` for `/LICENSE`, is a file of the
+    /// output. A link to such a file keeps its path, even without a file extension.
+    is_file: &'a (dyn Fn(&str) -> bool + Sync),
 }
 
-fn resolve_as(site: &SiteUrl, page: &str, link: &str, form: Form) -> Option<SiteLink> {
-    let link = link.trim();
-    if link.is_empty() || link.starts_with(['#', '?']) {
-        return None;
+impl<'a> Linker<'a> {
+    pub(crate) fn new(site: &'a SiteUrl, is_file: &'a (dyn Fn(&str) -> bool + Sync)) -> Self {
+        Self { site, is_file }
     }
-    let base = Url::parse(&format!("{}{page}", site.origin())).ok()?;
-    let url = base.join(link).ok()?;
-    if url.origin() != base.origin() {
-        return None;
-    }
-    let path = published_path(url.path());
-    let is_absolute = link.starts_with("//") || Url::parse(link).is_ok();
-    let mut published = if is_absolute || form == Form::Absolute {
-        site.origin()
-    } else {
-        String::new()
-    };
-    published.push_str(site.prefix());
-    published.push_str(&path);
-    if let Some(query) = url.query() {
-        published.push('?');
-        published.push_str(query);
-    }
-    if let Some(fragment) = url.fragment() {
-        published.push('#');
-        published.push_str(fragment);
-    }
-    let fragment = url.fragment().map(decode);
-    Some(SiteLink {
-        path,
-        published,
-        fragment,
-    })
-}
 
-/// Rewrites the site links of the HTML page at the published path `page`, and returns the page
-/// with its links.
-///
-/// The attributes `href`, `src`, `poster`, `action` and `srcset` of all elements are rewritten.
-/// The `content` of a `<meta>` element is rewritten if it is an absolute URL of the site.
-pub(crate) fn rewrite(site: &SiteUrl, page: &str, html: &str) -> Result<(String, PageLinks)> {
-    rewrite_as(site, page, html, Form::Keep)
-}
+    /// The URL of a page at the published path `page`, such as `/blog/post/`.
+    fn page_url(&self, page: &str) -> Option<Url> {
+        Url::parse(&format!("{}{page}", self.site.origin())).ok()
+    }
 
-/// Rewrites the site links of an HTML fragment to absolute URLs, for use outside the site.
-pub(crate) fn absolutize(site: &SiteUrl, page: &str, html: &str) -> Result<String> {
-    Ok(rewrite_as(site, page, html, Form::Absolute)?.0)
-}
+    /// The published path of a path of the application: `/about` becomes `/about/`, and a file
+    /// keeps its path.
+    fn published_path(&self, path: &str) -> String {
+        let file = path.trim_start_matches('/');
+        if !path.ends_with('/') && !file.is_empty() && (self.is_file)(&decode(file)) {
+            path.to_owned()
+        } else {
+            published_path(path)
+        }
+    }
 
-fn rewrite_as(site: &SiteUrl, page: &str, html: &str, form: Form) -> Result<(String, PageLinks)> {
-    let links = RefCell::new(PageLinks::default());
-    let publish = |link: &str, kind: Kind| {
-        let resolved = resolve_as(site, page, link, form)?;
-        let mut links = links.borrow_mut();
-        match kind {
-            Kind::Anchor => {
-                if let Some(fragment) = resolved.fragment {
-                    links.fragments.push((resolved.path.clone(), fragment));
+    /// Resolves `link` from the page at the published path `page`, such as `/blog/post/`.
+    ///
+    /// Returns `None` for a link to another site, for a link without a path, such as `#top`,
+    /// and for a scheme such as `mailto:`.
+    pub(crate) fn resolve(&self, page: &str, link: &str) -> Option<SiteLink> {
+        self.resolve_from(&self.page_url(page)?, link, Form::Keep)
+    }
+
+    fn resolve_from(&self, base: &Url, link: &str, form: Form) -> Option<SiteLink> {
+        let link = link.trim();
+        if link.is_empty() || link.starts_with(['#', '?']) {
+            return None;
+        }
+        let url = base.join(link).ok()?;
+        if url.origin().ascii_serialization() != self.site.origin() {
+            return None;
+        }
+        let path = self.published_path(url.path());
+        let is_absolute = link.starts_with("//") || Url::parse(link).is_ok();
+        let mut published = if is_absolute || form == Form::Absolute {
+            self.site.origin()
+        } else {
+            String::new()
+        };
+        published.push_str(self.site.prefix());
+        published.push_str(&path);
+        if let Some(query) = url.query() {
+            published.push('?');
+            published.push_str(query);
+        }
+        if let Some(fragment) = url.fragment() {
+            published.push('#');
+            published.push_str(fragment);
+        }
+        let fragment = url.fragment().map(decode);
+        Some(SiteLink {
+            path,
+            published,
+            fragment,
+        })
+    }
+
+    /// Rewrites the site links of the HTML page at the published path `page`, and returns the
+    /// page with its links.
+    ///
+    /// The attributes `href`, `src`, `poster`, `action` and `srcset` of all elements are
+    /// rewritten. The `content` of a `<meta>` element is rewritten if it is an absolute URL of
+    /// the site. Relative links resolve from `<base href>` if the page has one.
+    pub(crate) fn rewrite(&self, page: &str, html: &str) -> Result<(String, PageLinks)> {
+        self.rewrite_as(page, html, Form::Keep)
+    }
+
+    /// Rewrites the site links of an HTML fragment to absolute URLs, for use outside the site.
+    pub(crate) fn absolutize(&self, page: &str, html: &str) -> Result<String> {
+        Ok(self.rewrite_as(page, html, Form::Absolute)?.0)
+    }
+
+    fn rewrite_as(&self, page: &str, html: &str, form: Form) -> Result<(String, PageLinks)> {
+        let failed = |reason: String| BuildError::Render {
+            path: page.to_owned(),
+            linked_from: None,
+            reason: crate::RenderFailure::Body(reason),
+        };
+        let page_url = self
+            .page_url(page)
+            .ok_or_else(|| failed(format!("{page} is not a valid path")))?;
+        let links = RefCell::new(PageLinks::default());
+        // Relative links resolve from the page, or from `<base href>` after it.
+        let base = RefCell::new(page_url.clone());
+        let publish = |link: &str, kind: Kind| {
+            let resolved = self.resolve_from(&base.borrow(), link, form)?;
+            let mut links = links.borrow_mut();
+            match kind {
+                Kind::Anchor => {
+                    if let Some(fragment) = resolved.fragment {
+                        links.fragments.push((resolved.path.clone(), fragment));
+                    }
+                    links.anchors.push(resolved.path);
                 }
-                links.anchors.push(resolved.path);
+                Kind::Resource => links.resources.push(resolved.path),
+                Kind::Action => {}
             }
-            Kind::Resource => links.resources.push(resolved.path),
-            Kind::Action => {}
-        }
-        Some(resolved.published)
-    };
-    let handler = element!("*", |element| {
-        let tag = element.tag_name();
-        if let Some(id) = element.get_attribute("id") {
-            links.borrow_mut().ids.insert(id);
-        }
-        if tag == "a" {
-            if let Some(name) = element.get_attribute("name") {
-                links.borrow_mut().ids.insert(name);
-            }
-            if let Some(fragment) = element
-                .get_attribute("href")
-                .as_deref()
-                .and_then(|href| href.strip_prefix('#'))
-                && !fragment.is_empty()
+            Some(resolved.published)
+        };
+        let handler = element!("*", |element| {
+            let tag = element.tag_name();
+            if tag == "base"
+                && let Some(href) = element.get_attribute("href")
             {
-                links
-                    .borrow_mut()
-                    .fragments
-                    .push((page.to_owned(), decode(fragment)));
+                if let Ok(url) = page_url.join(href.trim()) {
+                    *base.borrow_mut() = url;
+                }
+                if let Some(published) = publish(&href, Kind::Action) {
+                    element.set_attribute("href", &published)?;
+                }
+                return Ok(());
             }
-        }
-        for name in URL_ATTRIBUTES {
-            let Some(value) = element.get_attribute(name) else {
-                continue;
-            };
-            let kind = match (tag.as_str(), name) {
-                ("a", "href") => Kind::Anchor,
-                (_, "action") => Kind::Action,
-                _ => Kind::Resource,
-            };
-            if let Some(published) = publish(&value, kind) {
-                element.set_attribute(name, &published)?;
+            if let Some(id) = element.get_attribute("id") {
+                links.borrow_mut().ids.insert(id);
             }
-        }
-        if let Some(value) = element.get_attribute("srcset")
-            && !value.contains("data:")
-        {
-            let candidates: Vec<String> = value
-                .split(',')
-                .map(|candidate| {
-                    let candidate = candidate.trim();
-                    let (url, descriptor) = candidate
-                        .split_once(char::is_whitespace)
-                        .unwrap_or((candidate, ""));
-                    let url = publish(url, Kind::Resource).unwrap_or_else(|| url.to_owned());
-                    format!("{url} {descriptor}").trim().to_owned()
-                })
-                .collect();
-            element.set_attribute("srcset", &candidates.join(", "))?;
-        }
-        if tag == "meta"
-            && element
-                .get_attribute("name")
-                .is_some_and(|name| name.eq_ignore_ascii_case("robots"))
-            && element
-                .get_attribute("content")
-                .is_some_and(|content| content.to_ascii_lowercase().contains("noindex"))
-        {
-            links.borrow_mut().noindex = true;
-        }
-        if tag == "meta"
-            && let Some(value) = element.get_attribute("content")
-            && Url::parse(value.trim()).is_ok()
-            && let Some(published) = publish(&value, Kind::Resource)
-        {
-            element.set_attribute("content", &published)?;
-        }
-        Ok(())
-    });
-    let settings = RewriteStrSettings::new().append_element_content_handler(handler);
-    let html = rewrite_str(html, settings).map_err(|error| BuildError::Render {
-        path: page.to_owned(),
-        linked_from: None,
-        reason: crate::RenderFailure::Body(format!("HTML could not be parsed: {error}")),
-    })?;
-    Ok((html, links.into_inner()))
+            if tag == "a" {
+                if let Some(name) = element.get_attribute("name") {
+                    links.borrow_mut().ids.insert(name);
+                }
+                if let Some(fragment) = element
+                    .get_attribute("href")
+                    .as_deref()
+                    .and_then(|href| href.strip_prefix('#'))
+                    && !fragment.is_empty()
+                {
+                    let path = self.published_path(base.borrow().path());
+                    links.borrow_mut().fragments.push((path, decode(fragment)));
+                }
+            }
+            for name in URL_ATTRIBUTES {
+                let Some(value) = element.get_attribute(name) else {
+                    continue;
+                };
+                let kind = match (tag.as_str(), name) {
+                    ("a", "href") => Kind::Anchor,
+                    (_, "action") => Kind::Action,
+                    _ => Kind::Resource,
+                };
+                if let Some(published) = publish(&value, kind) {
+                    element.set_attribute(name, &published)?;
+                }
+            }
+            if let Some(value) = element.get_attribute("srcset")
+                && !value.contains("data:")
+            {
+                let candidates: Vec<String> = value
+                    .split(',')
+                    .map(|candidate| {
+                        let candidate = candidate.trim();
+                        let (url, descriptor) = candidate
+                            .split_once(char::is_whitespace)
+                            .unwrap_or((candidate, ""));
+                        let url = publish(url, Kind::Resource).unwrap_or_else(|| url.to_owned());
+                        format!("{url} {descriptor}").trim().to_owned()
+                    })
+                    .collect();
+                element.set_attribute("srcset", &candidates.join(", "))?;
+            }
+            if tag == "meta"
+                && element
+                    .get_attribute("name")
+                    .is_some_and(|name| name.eq_ignore_ascii_case("robots"))
+                && element
+                    .get_attribute("content")
+                    .is_some_and(|content| content.to_ascii_lowercase().contains("noindex"))
+            {
+                links.borrow_mut().noindex = true;
+            }
+            if tag == "meta"
+                && let Some(value) = element.get_attribute("content")
+                && Url::parse(value.trim()).is_ok()
+                && let Some(published) = publish(&value, Kind::Resource)
+            {
+                element.set_attribute("content", &published)?;
+            }
+            Ok(())
+        });
+        let settings = RewriteStrSettings::new().append_element_content_handler(handler);
+        let html = rewrite_str(html, settings)
+            .map_err(|error| failed(format!("HTML could not be parsed: {error}")))?;
+        Ok((html, links.into_inner()))
+    }
 }
 
-fn decode(fragment: &str) -> String {
-    percent_encoding::percent_decode_str(fragment)
+/// Decodes a percent-encoded path or fragment, such as `My%20Photo.png`.
+pub(crate) fn decode(text: &str) -> String {
+    percent_encoding::percent_decode_str(text)
         .decode_utf8_lossy()
         .into_owned()
 }
@@ -239,8 +286,19 @@ mod tests {
         SiteUrl::parse(url).unwrap()
     }
 
+    fn no_files(_: &str) -> bool {
+        false
+    }
+
     fn published(site_url: &str, page: &str, link: &str) -> Option<String> {
-        resolve(&site(site_url), page, link).map(|link| link.published)
+        let site = site(site_url);
+        Linker::new(&site, &no_files)
+            .resolve(page, link)
+            .map(|link| link.published)
+    }
+
+    fn rewrite(site: &SiteUrl, page: &str, html: &str) -> Result<(String, PageLinks)> {
+        Linker::new(site, &no_files).rewrite(page, html)
     }
 
     #[test]
@@ -294,7 +352,10 @@ mod tests {
     #[test]
     fn absolutize_makes_every_site_link_absolute() {
         let html = r##"<a href="/about">A</a> <img src="photo.jpg"> <a href="#note">N</a> <a href="https://other.example/">O</a>"##;
-        let output = absolutize(&site("https://example.com/docs"), "/blog/post/", html).unwrap();
+        let site = site("https://example.com/docs");
+        let output = Linker::new(&site, &no_files)
+            .absolutize("/blog/post/", html)
+            .unwrap();
         assert_eq!(
             output,
             r##"<a href="https://example.com/docs/about/">A</a> <img src="https://example.com/docs/blog/post/photo.jpg"> <a href="#note">N</a> <a href="https://other.example/">O</a>"##
@@ -382,6 +443,38 @@ mod tests {
                 ("/page/".to_owned(), "intro".to_owned()),
                 ("/guide/".to_owned(), "caf\u{e9}".to_owned()),
             ]
+        );
+    }
+
+    #[test]
+    fn links_to_files_keep_their_path() {
+        let site = site("https://example.com/docs");
+        let is_file = |path: &str| matches!(path, "LICENSE" | "files/My Photo");
+        let linker = Linker::new(&site, &is_file);
+        let published = |link| linker.resolve("/", link).map(|link| link.published);
+        assert_eq!(published("/LICENSE").as_deref(), Some("/docs/LICENSE"));
+        assert_eq!(
+            published("/files/My%20Photo").as_deref(),
+            Some("/docs/files/My%20Photo")
+        );
+        assert_eq!(published("/about").as_deref(), Some("/docs/about/"));
+    }
+
+    #[test]
+    fn relative_links_resolve_from_the_base_element() {
+        let html = r##"<head><base href="/manual/"></head><img src="diagram.svg"><a href="#part">P</a><a href="intro">I</a>"##;
+        let (output, links) = rewrite(&site("https://example.com/docs"), "/about/", html).unwrap();
+        for expected in [
+            r#"<base href="/docs/manual/">"#,
+            r#"<img src="/docs/manual/diagram.svg">"#,
+            r#"<a href="/docs/manual/intro/">"#,
+        ] {
+            assert!(output.contains(expected), "{expected}\n{output}");
+        }
+        assert_eq!(links.resources, ["/manual/diagram.svg"]);
+        assert_eq!(
+            links.fragments,
+            [("/manual/".to_owned(), "part".to_owned())]
         );
     }
 

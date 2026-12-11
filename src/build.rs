@@ -2,8 +2,9 @@
 use crate::{
     BuildError, ContentRepository, ExportSource, ExportTarget, Result, StaticSiteConfig,
     export::{self, Rendered},
-    feed, links,
-    paths::output_path,
+    feed,
+    links::{self, Linker},
+    paths::ensure_relative,
     plan::{OutputPaths, Plan},
     publish::{self, GENERATOR, MANIFEST, SCHEMA_VERSION},
     site::SiteUrl,
@@ -167,9 +168,7 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     let mut broken_links: Vec<BrokenLink> = links
         .paths
         .into_iter()
-        .filter(|(path, _)| {
-            output_path(path).is_ok_and(|(_, output)| !staging.join(output).exists())
-        })
+        .filter(|(path, _)| !published_file_exists(staging, path))
         .map(|(path, linked_from)| BrokenLink { path, linked_from })
         .collect();
     broken_links.extend(broken_fragments);
@@ -195,6 +194,24 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
         elapsed: started.elapsed(),
         output,
     })
+}
+
+/// Returns true if the output has the published site path `path`: the file, or for a path that
+/// ends in `/`, its `index.html`. The path can be percent-encoded, such as `/My%20Photo.png`.
+fn published_file_exists(root: &Path, path: &str) -> bool {
+    let decoded = links::decode(path);
+    let relative = Path::new(decoded.trim_start_matches('/'));
+    if relative.as_os_str().is_empty() {
+        return root.join("index.html").is_file();
+    }
+    if ensure_relative(relative).is_err() {
+        return false;
+    }
+    let file = root.join(relative);
+    match decoded.ends_with('/') {
+        true => file.join("index.html").is_file(),
+        false => file.is_file(),
+    }
 }
 
 /// The links of all exported pages.
@@ -241,6 +258,9 @@ async fn render_pages(
     outputs: &mut OutputPaths,
     staging: &Path,
 ) -> Result<(Vec<ExportTarget>, SiteLinks)> {
+    let files = outputs.files();
+    let is_file = |path: &str| files.contains(Path::new(&path.to_ascii_lowercase()));
+    let linker = Linker::new(site, &is_file);
     let mut targets = Vec::with_capacity(planned.len());
     let mut queue = VecDeque::from(planned);
     let mut site_links = SiteLinks::default();
@@ -258,7 +278,7 @@ async fn render_pages(
         let (bytes, anchors, resources) = match rendered {
             Rendered::File(bytes) => (bytes, vec![], vec![]),
             Rendered::Page(html) => {
-                let (html, links) = links::rewrite(site, &target.canonical_path, &html)?;
+                let (html, links) = linker.rewrite(&target.canonical_path, &html)?;
                 for (path, fragment) in links.fragments {
                     site_links
                         .fragments
@@ -272,7 +292,8 @@ async fn render_pages(
                 (html.into_bytes(), links.anchors, links.resources)
             }
             Rendered::Redirect(location) => {
-                let link = links::resolve(site, &target.canonical_path, &location);
+                // A relative location resolves from the URL that was requested.
+                let link = linker.resolve(&target.request_path, &location);
                 let (published, anchors) = match link {
                     Some(link) => (link.published, vec![link.path]),
                     None => (location, vec![]),

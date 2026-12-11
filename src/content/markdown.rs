@@ -66,10 +66,7 @@ impl Markdown<'_> {
         while let Some(event) = events.next() {
             match event {
                 Event::Start(Tag::Heading {
-                    level,
-                    id,
-                    classes,
-                    attrs,
+                    level, id, classes, ..
                 }) => {
                     let mut title = String::new();
                     let mut inner = Vec::new();
@@ -92,11 +89,12 @@ impl Markdown<'_> {
                         id: id.clone(),
                         title,
                     });
+                    // Other attributes, such as `{onclick=..}`, would pass HTML around `raw_html`.
                     output.push(Event::Start(Tag::Heading {
                         level,
                         id: Some(id.into()),
                         classes,
-                        attrs,
+                        attrs: Vec::new(),
                     }));
                     output.extend(inner);
                     output.push(Event::End(TagEnd::Heading(level)));
@@ -371,6 +369,28 @@ mod tests {
             html.contains("It\u{2019}s \u{201c}quoted\u{201d} \u{2013} and more\u{2026}"),
             "{html}"
         );
+    }
+
+    #[test]
+    fn heading_attributes_other_than_id_and_classes_are_dropped() {
+        let source = "## Title {#keep .note onclick=alert(1) style=x}";
+        for markdown in [
+            Markdown::default(),
+            Markdown {
+                raw_html: true,
+                ..Markdown::default()
+            },
+        ] {
+            let html = markdown.render(source).unwrap().html;
+            assert!(
+                html.contains(r#"id="keep""#) && html.contains(r#"class="note""#),
+                "{html}"
+            );
+            assert!(
+                !html.contains("onclick") && !html.contains("style"),
+                "{html}"
+            );
+        }
     }
 
     #[test]

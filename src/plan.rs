@@ -8,7 +8,7 @@ use crate::{
 use laravel::Application;
 use serde::{Serialize, Serializer};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fmt,
     path::{Path, PathBuf},
 };
@@ -280,6 +280,11 @@ impl OutputPaths {
     pub(crate) fn contains(&self, path: &Path) -> bool {
         let key = PathBuf::from(path.to_string_lossy().to_ascii_lowercase());
         self.files.contains_key(&key)
+    }
+
+    /// The output files, in lowercase.
+    pub(crate) fn files(&self) -> HashSet<PathBuf> {
+        self.files.keys().cloned().collect()
     }
 
     fn insert(&mut self, path: &Path, origin: impl Into<String>) -> Result<()> {

@@ -855,3 +855,65 @@ async fn path_collections_serve_nested_pages_and_bundle_files() {
             .contains(r#"src="/docs/guides/map/map.png""#)
     );
 }
+
+#[tokio::test]
+async fn links_to_files_relative_redirects_and_base_urls_resolve_like_a_browser() {
+    let t = tempfile::tempdir().unwrap();
+    for (path, content) in [
+        ("public/LICENSE", "MIT"),
+        ("public/manual/diagram.svg", "<svg/>"),
+        ("public/files/My Photo.png", "png"),
+    ] {
+        let path = t.path().join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+    let app = Application::configure()
+        .for_testing(t.path())
+        .with_env("APP_URL", "https://example.com")
+        .with_providers(|p| {
+            p.add(StaticSiteServiceProvider);
+        })
+        .with_config(|c, _| {
+            c.section_mut::<StaticSiteConfig>()
+                .route("/")
+                .route("/about")
+                .route("/section/old");
+        })
+        .with_routing(|r, _| {
+            r.routes(|r| {
+                r.get("/", || async {
+                    Html::raw(r#"<a href="/LICENSE">License</a> <img src="/files/My%20Photo.png"> <img src="/files/Missing%20Photo.png">"#)
+                });
+                r.get("/about", || async {
+                    Html::raw(r#"<head><base href="/manual/"></head><img src="diagram.svg">"#)
+                });
+                r.get("/section/old", || async {
+                    ([(laravel::http::header::LOCATION, "new")], laravel::http::StatusCode::FOUND)
+                });
+            });
+        })
+        .create();
+    let report = BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    let home = read(t.path(), "_site/index.html");
+    assert!(home.contains(r#"<a href="/LICENSE">"#), "{home}");
+    let broken: Vec<_> = report
+        .broken_links
+        .iter()
+        .map(|l| l.path.as_str())
+        .collect();
+    // The redirect target is not exported, so the report includes it.
+    assert_eq!(broken, ["/files/Missing%20Photo.png", "/section/new/"]);
+    assert!(
+        read(t.path(), "_site/about/index.html").contains(r#"<img src="/manual/diagram.svg">"#)
+    );
+    let old = report
+        .targets
+        .iter()
+        .find(|t| t.request_path == "/section/old")
+        .unwrap();
+    assert_eq!(old.redirect.as_deref(), Some("/section/new/"));
+}
