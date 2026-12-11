@@ -215,8 +215,8 @@ impl Plan {
             }
         }
 
-        // Registered routes that the configuration, providers and collections do not list. The
-        // root of a `{path}` collection is left to the collection, which lists it only if its
+        // Registered routes that the configuration, providers and collections do not list. A
+        // collection that serves its root, such as `/docs/` from `index.md`, lists it only if the
         // entry is in the build. A route that cannot be published stays in the list, so the
         // build fails with its path.
         if config.export_routes {
@@ -228,7 +228,7 @@ impl Plan {
                     config
                         .collections
                         .iter()
-                        .filter(|collection| collection.uses_path())
+                        .filter(|collection| collection.has_root(base))
                         .filter_map(|collection| published(collection.path_prefix())),
                 )
                 .collect();

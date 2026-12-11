@@ -1320,3 +1320,39 @@ async fn an_atom_feed_names_the_site_as_its_author() {
         "{team}"
     );
 }
+
+#[tokio::test]
+async fn export_routes_keeps_an_application_route_at_the_root_of_a_path_collection() {
+    let t = tempfile::tempdir().unwrap();
+    write_files(
+        t.path(),
+        &[("content/docs/install.md", "---\ntitle: Install\n---\n")],
+    );
+    let app = Application::configure()
+        .for_testing(t.path())
+        .with_env("APP_URL", "https://example.com")
+        .with_providers(|p| {
+            p.add(StaticSiteServiceProvider);
+        })
+        .with_config(|c, _| {
+            c.section_mut::<StaticSiteConfig>()
+                .export_routes(true)
+                .collection(MarkdownCollection::new("docs").permalink("/docs/{path}/"));
+        })
+        .with_routing(|r, _| {
+            r.routes(|r| {
+                r.permanent_redirect("/docs/", "/docs/install/");
+            });
+        })
+        .create();
+    let report = BuildService
+        .check(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    let docs = report
+        .targets
+        .iter()
+        .find(|t| t.canonical_path == "/docs/")
+        .expect("the redirect at /docs/ is exported");
+    assert_eq!(docs.redirect.as_deref(), Some("/docs/install/"));
+}

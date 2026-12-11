@@ -137,7 +137,7 @@ impl ServiceProvider for StaticSiteServiceProvider {
                 route.get(dev::VERSION_PATH, dev::current_version);
             }
             for collection in collections {
-                let has_root = base.join(&collection.directory).join("index.md").is_file();
+                let has_root = collection.has_root(&base);
                 register_collection(route, Arc::new(collection), has_root);
             }
         });

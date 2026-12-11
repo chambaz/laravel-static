@@ -408,6 +408,12 @@ impl MarkdownCollection {
         self.permalink.split("{path}").next().unwrap_or("/")
     }
 
+    /// Returns true if a `{path}` collection has an `index.md` at its root, below `base`. Then
+    /// the collection serves the URL that it starts at, such as `/docs/`.
+    pub(crate) fn has_root(&self, base: &Path) -> bool {
+        self.uses_path() && base.join(&self.directory).join("index.md").is_file()
+    }
+
     /// Returns true if bundle files are published in the directory of an entry.
     pub(crate) fn has_entry_directories(&self) -> bool {
         self.permalink.ends_with("{slug}/") || self.permalink.ends_with("{path}/")
