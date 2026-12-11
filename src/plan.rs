@@ -171,7 +171,16 @@ impl Plan {
                     candidates.push((path, source));
                 }
             }
-            if let Some(feed) = &collection.feed {
+            // `/blog/page/1/` redirects to `/blog/`.
+            if collection.per_page.is_some()
+                && let Some((index, _)) = &collection.index
+            {
+                let source = ExportSource::CollectionIndex {
+                    collection: name.clone(),
+                };
+                candidates.push((format!("{}/page/1/", index.trim_end_matches('/')), source));
+            }
+            for feed in &collection.feeds {
                 let source = ExportSource::Feed {
                     collection: name.clone(),
                 };

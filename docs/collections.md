@@ -102,7 +102,7 @@ A listing view receives `posts` (the entries of the page, newest first), `pagina
 {% if pagination.next %}<a href="{{ pagination.next }}">Older posts</a>{% endif %}
 ```
 
-Page 1 is the listing page, such as `/blog/`. Page 2 is `/blog/page/2/`.
+Page 1 is the listing page, such as `/blog/`. Page 2 is `/blog/page/2/`. `/blog/page/1/` redirects to `/blog/`.
 
 The filter `markdown` converts text to HTML in any view: `{{ text | markdown }}`. With `inline=true`, a single paragraph has no `<p>` around it.
 
@@ -110,7 +110,7 @@ Without your own views, the package views `static::post` and `static::collection
 
 ## Feeds
 
-`.feed("/rss.xml")` adds an RSS feed. `.feed(Feed::atom("/atom.xml"))` adds an Atom feed. Set the title with `.title(..)` and the description with `.description(..)`. The default title is `APP_NAME`.
+`.feed("/rss.xml")` adds an RSS feed. `.feed(Feed::atom("/atom.xml"))` adds an Atom feed. Call `.feed()` again for more feeds of the same entries. Set the title with `.title(..)` and the description with `.description(..)`. The default title is `APP_NAME`.
 
 A feed has the 20 newest entries that have a date, with their full content. Links in the content are absolute URLs.
 

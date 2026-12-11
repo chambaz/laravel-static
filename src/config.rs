@@ -279,7 +279,7 @@ pub struct MarkdownCollection {
     pub index: Option<(String, String)>,
     /// The number of entries on one listing page. The default is all entries on one page.
     pub per_page: Option<usize>,
-    pub feed: Option<Feed>,
+    pub feeds: Vec<Feed>,
     /// Whether raw HTML in Markdown is kept. The default is false.
     pub raw_html: bool,
     /// The type of the front matter fields that Laravel Static does not read.
@@ -296,7 +296,7 @@ impl MarkdownCollection {
             template: "static::post".into(),
             index: None,
             per_page: None,
-            feed: None,
+            feeds: Vec::new(),
             raw_html: false,
             data_type: DataType::of::<Metadata>(),
         }
@@ -356,15 +356,17 @@ impl MarkdownCollection {
     /// Splits the listing page into pages of `per_page` entries.
     ///
     /// Page 1 is the listing page, such as `/blog/`. Page 2 is `/blog/page/2/`, and so on.
+    /// `/blog/page/1/` redirects to `/blog/`.
     pub fn paginate(mut self, per_page: usize) -> Self {
         self.per_page = Some(per_page);
         self
     }
 
     /// Adds a feed. A path, such as `"/rss.xml"`, adds an RSS feed. Use [`Feed::atom`] for an
-    /// Atom feed. The path must end in `.xml`.
+    /// Atom feed. The path must end in `.xml`. Call it again for more feeds, such as an RSS and
+    /// an Atom feed, or a feed for the site and one for the section.
     pub fn feed(mut self, feed: impl Into<Feed>) -> Self {
-        self.feed = Some(feed.into());
+        self.feeds.push(feed.into());
         self
     }
 
@@ -434,7 +436,7 @@ impl MarkdownCollection {
             }
             _ => {}
         }
-        if let Some(feed) = &self.feed {
+        for feed in &self.feeds {
             validate_url_path(&feed.path)?;
             if !feed.path.ends_with(".xml") {
                 return Err(BuildError::config(format!(

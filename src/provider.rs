@@ -209,17 +209,25 @@ fn register_collection(
                     let template = template.clone();
                     async move {
                         // Page 1 is the index itself.
-                        if page < 2 {
-                            return Err(laravel::abort(404));
+                        match page {
+                            0 => Err(laravel::abort(404)),
+                            1 => {
+                                let path = collection.page_path(1).unwrap_or_default();
+                                Ok(Redirect::to(path).permanent().into_response())
+                            }
+                            page => {
+                                Ok(index(&collection, &repository, &template, page)?
+                                    .into_response())
+                            }
                         }
-                        index(&collection, &repository, &template, page)
                     }
                 },
             );
         }
     }
-    if let Some(feed) = collection.feed.clone() {
+    for feed in collection.feeds.clone() {
         let feed = Arc::new(feed);
+        let collection = Arc::clone(&collection);
         route.get(
             &feed.path.clone(),
             move |repository: Inject<ContentRepository>| {

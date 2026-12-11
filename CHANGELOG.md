@@ -29,6 +29,7 @@
 - The build lock is in the temporary directory of the system, not in the project.
 - `site:check` fails on broken links.
 - `BuildContext` has `base`, the base directory of the application, and `publishing`, which is false in `site:check` and `site:list`. `fail_on_broken_links(true)` makes `site:build` fail too, without a change to the output.
-- The `id` of an Atom feed is the URL of the feed.
+- The `id` of an Atom feed is the URL of the feed. A collection can have several feeds: `feed()` adds one.
+- `/blog/page/1/` of a paginated collection redirects to `/blog/`.
 - Redirect pages keep the query and the fragment of the old URL. The sitemap leaves out pages marked `noindex`.
 - `site:serve` serves `404.html` for a missing page. `site:build` warns if `APP_URL` is a local address.

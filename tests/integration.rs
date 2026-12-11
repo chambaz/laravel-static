@@ -589,7 +589,8 @@ fn blog(base: &Path, files: &[(&str, &str)]) -> Application {
                         .template("post")
                         .index("/writing/", "list")
                         .paginate(2)
-                        .feed(Feed::atom("/writing/atom.xml").title("Writing")),
+                        .feed(Feed::atom("/writing/atom.xml").title("Writing"))
+                        .feed("/rss.xml"),
                 );
         })
         .create()
@@ -632,11 +633,13 @@ async fn collections_paginate_bundle_files_highlight_code_and_publish_feeds() {
     assert_eq!(
         paths,
         [
+            ("/rss.xml", "feed:writing".to_owned()),
             ("/writing/", "collection:writing".to_owned()),
             ("/writing/atom.xml", "feed:writing".to_owned()),
             ("/writing/essay/", "markdown:writing".to_owned()),
             ("/writing/essay/chart.png", "file:writing".to_owned()),
             ("/writing/one/", "markdown:writing".to_owned()),
+            ("/writing/page/1/", "collection:writing".to_owned()),
             ("/writing/page/2/", "collection:writing".to_owned()),
             ("/writing/three/", "markdown:writing".to_owned()),
             ("/writing/two/", "markdown:writing".to_owned()),
@@ -681,6 +684,13 @@ async fn collections_paginate_bundle_files_highlight_code_and_publish_feeds() {
         atom.contains("src=&quot;https://example.com/site/writing/essay/chart.png&quot;"),
         "{atom}"
     );
+    let first = report
+        .targets
+        .iter()
+        .find(|t| t.canonical_path == "/writing/page/1/")
+        .unwrap();
+    assert_eq!(first.redirect.as_deref(), Some("/site/writing/"));
+    assert!(read(t.path(), "_site/rss.xml").contains("<title>Post 3</title>"));
     let sitemap = read(t.path(), "_site/sitemap.xml");
     assert!(sitemap.contains("/site/writing/page/2/") && !sitemap.contains("atom.xml"));
 }
@@ -701,7 +711,7 @@ async fn collection_routes_serve_the_same_content_without_a_build() {
     );
     app.get("/writing/").await.assert_ok();
     app.get("/writing/page/2").await.assert_status(404);
-    app.get("/writing/page/1").await.assert_status(404);
+    app.get("/writing/page/1").await.assert_status(301);
     let file = app.get("/writing/essay/chart.png").await;
     file.assert_ok().assert_header("content-type", "image/png");
     app.get("/writing/essay/missing.png")
