@@ -46,7 +46,7 @@ config.section_mut::<StaticSiteConfig>().build_task(Robots);
 | Stage | When it runs |
 |---|---|
 | `BeforeRender` | Before the first page. The staging folder is empty. |
-| `AfterRender` | After all pages, before assets, the sitemap and feeds. |
+| `AfterRender` | After all pages and feeds, before the files of `public/` and the sitemap. |
 | `BeforePublish` | After all files, before the output is replaced. |
 
 `BuildContext` has:

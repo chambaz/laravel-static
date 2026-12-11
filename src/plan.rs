@@ -1,7 +1,10 @@
 //! The export plan: every page and asset of a build, validated before rendering starts.
 use crate::{
     BuildError, BuildOptions, ContentRepository, Result, StaticSiteConfig,
-    paths::{encode_segment, ensure_no_symlink, ensure_relative, output_path, validate_url_path},
+    paths::{
+        encode_segment, ensure_no_symlink, ensure_relative, file_output_path, output_path,
+        validate_url_path,
+    },
     publish::MANIFEST,
     site::SiteUrl,
 };
@@ -38,9 +41,13 @@ pub struct ExportTarget {
 }
 
 impl ExportTarget {
-    /// Creates the target for a URL path, such as `/about`.
+    /// Creates the target for a URL path, such as `/about`. A bundle file is always a file, even
+    /// without an extension.
     pub(crate) fn new(path: &str, source: ExportSource) -> Result<Self> {
-        let (canonical_path, output_path) = output_path(path)?;
+        let (canonical_path, output_path) = match source {
+            ExportSource::BundleFile { .. } => file_output_path(path)?,
+            _ => output_path(path)?,
+        };
         let request_path = match path.trim_end_matches('/') {
             "" => "/".to_owned(),
             trimmed => trimmed.to_owned(),
@@ -208,14 +215,25 @@ impl Plan {
             }
         }
 
-        // Registered routes that the configuration, providers and collections do not list.
+        // Registered routes that the configuration, providers and collections do not list. The
+        // root of a `{path}` collection is left to the collection, which lists it only if its
+        // entry is in the build. A route that cannot be published stays in the list, so the
+        // build fails with its path.
         if config.export_routes {
+            let published = |path: &str| output_path(path).ok().map(|(published, _)| published);
             let listed: HashSet<String> = candidates
                 .iter()
-                .filter_map(|(path, _)| output_path(path).ok().map(|(published, _)| published))
+                .filter_map(|(path, _)| published(path))
+                .chain(
+                    config
+                        .collections
+                        .iter()
+                        .filter(|collection| collection.uses_path())
+                        .filter_map(|collection| published(collection.path_prefix())),
+                )
                 .collect();
             for path in registered_routes(app) {
-                if output_path(&path).is_ok_and(|(published, _)| !listed.contains(&published)) {
+                if published(&path).is_none_or(|published| !listed.contains(&published)) {
                     candidates.push((path, ExportSource::Registered));
                 }
             }

@@ -171,6 +171,15 @@ impl ContentRepository {
     pub fn all(&self) -> &[ContentEntry] {
         &self.entries
     }
+
+    /// Returns true if `path`, a decoded site path without the leading slash such as
+    /// `blog/trip/map.png`, is a bundle file of an entry.
+    pub(crate) fn has_bundle_file(&self, path: &str) -> bool {
+        self.entries.iter().any(|entry| {
+            path.strip_prefix(entry.permalink.trim_start_matches('/'))
+                .is_some_and(|name| entry.asset(name).is_some())
+        })
+    }
 }
 
 /// Reads one Markdown file of the collection directory `root`.

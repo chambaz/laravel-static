@@ -60,7 +60,7 @@ content/blog/my-trip/
 └── map.png        ->  /blog/my-trip/map.png
 ```
 
-In `index.md`, refer to the file by its name: `![The route](map.png)`. A file name can have spaces and other characters, such as `My Photo@2x.png`.
+In `index.md`, refer to the file by its name: `![The route](map.png)`. A file name can have spaces and other characters, such as `My Photo@2x.png`, and it needs no extension, such as `Makefile`. The root `index.md` of a `{path}` collection is a page bundle too.
 
 ## Front matter
 
@@ -106,4 +106,4 @@ With `.paginate(10)`, each listing page has 10 entries. Page 1 is the listing, s
 
 `.feed("/rss.xml")` adds an RSS 2.0 feed. `.feed(Feed::atom("/atom.xml"))` adds an Atom feed. Call `.feed()` again for more feeds of the same entries, such as a feed for the site and one for the section.
 
-A feed has the 20 newest entries with a date, and their full content. Links in the content are absolute. Set the title with `.title()` and the description with `.description()`; the default title is `APP_NAME`. The `id` of an Atom feed is its URL.
+A feed has the 20 newest entries with a date, and their full content. Links in the content are absolute. Set the title with `.title()` and the description with `.description()`; the default title is `APP_NAME`. The `id` of an Atom feed is its URL, and its author is `APP_NAME`, or the value of `.author()`.

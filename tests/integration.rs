@@ -1119,3 +1119,204 @@ async fn export_routes_does_not_repeat_collection_pages() {
         .collect();
     assert_eq!(pages, ["/blog/", "/blog/one/", "/blog/rss.xml"]);
 }
+
+/// Writes `files` below `base`, with their directories.
+fn write_files(base: &Path, files: &[(&str, &str)]) {
+    for (path, content) in files {
+        let path = base.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+}
+
+/// An application with one `{path}` collection at `/docs/`.
+fn docs(base: &Path, export_routes: bool) -> Application {
+    Application::configure()
+        .for_testing(base)
+        .with_env("APP_URL", "https://example.com")
+        .with_providers(|p| {
+            p.add(StaticSiteServiceProvider);
+        })
+        .with_config(move |c, _| {
+            c.section_mut::<StaticSiteConfig>()
+                .export_routes(export_routes)
+                .collection(MarkdownCollection::new("docs").permalink("/docs/{path}/"));
+        })
+        .create()
+}
+
+#[tokio::test]
+async fn export_routes_publishes_reserved_characters_and_fails_on_an_unsafe_route() {
+    let t = tempfile::tempdir().unwrap();
+    let with_route = |path: &'static str| {
+        Application::configure()
+            .for_testing(t.path())
+            .with_env("APP_URL", "https://example.com")
+            .with_providers(|p| {
+                p.add(StaticSiteServiceProvider);
+            })
+            .with_config(|c, _| {
+                c.section_mut::<StaticSiteConfig>().export_routes(true);
+            })
+            .with_routing(move |r, _| {
+                r.routes(move |r| {
+                    r.get(path, || async { Html::raw("<h1>Profile</h1>") });
+                });
+            })
+            .create()
+    };
+    let app = with_route("/@adam");
+    let report = BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    assert!(
+        report.targets.iter().any(|t| t.canonical_path == "/@adam/"),
+        "{:?}",
+        report.targets
+    );
+    assert!(read(t.path(), "_site/@adam/index.html").contains("Profile"));
+
+    // A route that the build cannot publish fails the check, and names the route.
+    let app = with_route("/a\"b");
+    let error = BuildService
+        .check(&app, &BuildOptions::default())
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("/a\"b"), "{error}");
+}
+
+#[tokio::test]
+async fn the_root_entry_of_a_path_collection_publishes_its_files() {
+    let t = tempfile::tempdir().unwrap();
+    write_files(
+        t.path(),
+        &[
+            (
+                "content/docs/index.md",
+                "---\ntitle: Welcome\n---\n![Diagram](diagram.png)",
+            ),
+            ("content/docs/diagram.png", "png"),
+        ],
+    );
+    let app = docs(t.path(), false);
+    app.get("/docs/diagram.png")
+        .await
+        .assert_ok()
+        .assert_header("content-type", "image/png");
+    let report = BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(read(t.path(), "_site/docs/diagram.png"), "png");
+    assert!(report.broken_links.is_empty(), "{:?}", report.broken_links);
+}
+
+#[tokio::test]
+async fn a_draft_root_entry_is_left_out_with_export_routes() {
+    let t = tempfile::tempdir().unwrap();
+    write_files(
+        t.path(),
+        &[
+            (
+                "content/docs/index.md",
+                "---\ntitle: Welcome\ndraft: true\n---\n",
+            ),
+            ("content/docs/install.md", "---\ntitle: Install\n---\n"),
+        ],
+    );
+    let report = BuildService
+        .build(&docs(t.path(), true), &BuildOptions::default())
+        .await
+        .unwrap();
+    let pages: Vec<_> = report
+        .targets
+        .iter()
+        .map(|t| t.canonical_path.as_str())
+        .collect();
+    assert_eq!(pages, ["/docs/install/"]);
+    let drafts = BuildOptions::default().with_drafts(true);
+    let report = BuildService
+        .check(&docs(t.path(), true), &drafts)
+        .await
+        .unwrap();
+    assert!(report.targets.iter().any(|t| t.canonical_path == "/docs/"));
+}
+
+#[tokio::test]
+async fn files_without_an_extension_stay_files_in_bundles_crawls_and_feeds() {
+    let t = tempfile::tempdir().unwrap();
+    write_files(
+        t.path(),
+        &[
+            ("public/LICENSE", "MIT"),
+            (
+                "content/blog/tools/index.md",
+                "+++\ntitle = \"Tools\"\ndate = 2020-01-01\n+++\nSee [the Makefile](Makefile) and [the license](/LICENSE).",
+            ),
+            ("content/blog/tools/Makefile", "all:"),
+        ],
+    );
+    let app = Application::configure()
+        .for_testing(t.path())
+        .with_env("APP_URL", "https://example.com")
+        .with_providers(|p| {
+            p.add(StaticSiteServiceProvider);
+        })
+        .with_config(|c, _| {
+            c.section_mut::<StaticSiteConfig>().crawl(true).collection(
+                MarkdownCollection::new("blog")
+                    .index("/blog/", "static::collection")
+                    .feed("/rss.xml"),
+            );
+        })
+        .create();
+    let report = BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    assert!(report.broken_links.is_empty(), "{:?}", report.broken_links);
+    assert_eq!(read(t.path(), "_site/blog/tools/Makefile"), "all:");
+    assert_eq!(read(t.path(), "_site/LICENSE"), "MIT");
+    let page = read(t.path(), "_site/blog/tools/index.html");
+    assert!(page.contains(r#"href="/blog/tools/Makefile""#), "{page}");
+    assert!(page.contains(r#"href="/LICENSE""#), "{page}");
+    let feed = read(t.path(), "_site/rss.xml");
+    assert!(feed.contains("https://example.com/LICENSE&quot;"), "{feed}");
+    assert!(
+        feed.contains("https://example.com/blog/tools/Makefile&quot;"),
+        "{feed}"
+    );
+}
+
+#[tokio::test]
+async fn an_atom_feed_names_the_site_as_its_author() {
+    let t = tempfile::tempdir().unwrap();
+    write_post(t.path(), "one.md", "title: One\ndate: 2020-01-01");
+    let app = Application::configure()
+        .for_testing(t.path())
+        .with_env("APP_URL", "https://example.com")
+        .with_env("APP_NAME", "Adam")
+        .with_providers(|p| {
+            p.add(StaticSiteServiceProvider);
+        })
+        .with_config(|c, _| {
+            c.section_mut::<StaticSiteConfig>().collection(
+                MarkdownCollection::new("blog")
+                    .feed(Feed::atom("/blog/atom.xml").title("Adam - Writing"))
+                    .feed(Feed::atom("/team.xml").author("The team")),
+            );
+        })
+        .create();
+    let blog = app.get("/blog/atom.xml").await.text();
+    assert!(blog.contains("<title>Adam - Writing</title>"), "{blog}");
+    assert!(
+        blog.contains("<author><name>Adam</name></author>"),
+        "{blog}"
+    );
+    let team = app.get("/team.xml").await.text();
+    assert!(
+        team.contains("<author><name>The team</name></author>"),
+        "{team}"
+    );
+}

@@ -53,6 +53,7 @@ The fields `sitemap` (default `true`), `timeout` (default 30 seconds) and `max_b
 | `Feed::rss(path)`, `Feed::atom(path)` | A feed at a path that ends in `.xml`. A plain path is an RSS feed. |
 | `Feed::title(text)` | The title. The default is `APP_NAME`. |
 | `Feed::description(text)` | The description. The default is the title. |
+| `Feed::author(name)` | The author of an Atom feed. The default is `APP_NAME`. |
 | `Highlighting::theme(name)` | One theme for all code. |
 | `Highlighting::light_dark(light, dark)` | One theme for each color scheme. |
 

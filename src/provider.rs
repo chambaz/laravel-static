@@ -1,7 +1,7 @@
 //! The service provider: configuration defaults, services, views and collection routes.
 use crate::{
     BuildService, ContentEntry, ContentRepository, Feed, MarkdownCollection, StaticSiteConfig,
-    content::Markdown, dev, site::SiteUrl,
+    content::Markdown, dev, paths::ensure_relative, site::SiteUrl,
 };
 use axum::http::header;
 use laravel::{
@@ -269,10 +269,10 @@ async fn path_entry(
     if repository.find(&collection.name, path).is_some() {
         return Ok(entry(collection, repository, path)?.into_response());
     }
-    match path.rsplit_once('/') {
-        Some((slug, file)) => bundle_file(collection, repository, slug, file).await,
-        None => Err(laravel::abort(404)),
-    }
+    // A path without a slash is a file of the root entry, such as `diagram.png` next to the
+    // root `index.md`.
+    let (slug, file) = path.rsplit_once('/').unwrap_or(("", path));
+    bundle_file(collection, repository, slug, file).await
 }
 
 async fn bundle_file(
@@ -346,8 +346,17 @@ fn feed_response(
 ) -> laravel::Result<Response> {
     let config = laravel::config();
     let site = SiteUrl::parse(&config.app.url).map_err(|e| laravel::Error::msg(e.to_string()))?;
+    // A feed renders as a route, without the files of the build, so it looks for the file in
+    // the asset directories and the page bundles.
+    let base = &config.app.base_path;
+    let assets = &config.section::<StaticSiteConfig>().assets;
+    let is_file = |path: &str| {
+        ensure_relative(Path::new(path)).is_ok()
+            && (assets.iter().any(|dir| base.join(dir).join(path).is_file())
+                || repository.has_bundle_file(path))
+    };
     let xml = feed
-        .render(&site, &config.app.name, collection, repository)
+        .render(&site, &config.app.name, collection, repository, &is_file)
         .map_err(|e| laravel::Error::msg(e.to_string()))?;
     Ok(([(header::CONTENT_TYPE, feed.content_type())], xml).into_response())
 }

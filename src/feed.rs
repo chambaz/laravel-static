@@ -25,6 +25,7 @@ pub struct Feed {
     format: Format,
     title: Option<String>,
     description: Option<String>,
+    author: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,6 +51,7 @@ impl Feed {
             format,
             title: None,
             description: None,
+            author: None,
         }
     }
 
@@ -65,6 +67,12 @@ impl Feed {
         self
     }
 
+    /// Sets the author of an Atom feed. The default is `APP_NAME`.
+    pub fn author(mut self, author: impl Into<String>) -> Self {
+        self.author = Some(author.into());
+        self
+    }
+
     pub(crate) fn content_type(&self) -> &'static str {
         match self.format {
             Format::Rss => "application/rss+xml; charset=utf-8",
@@ -72,15 +80,19 @@ impl Feed {
         }
     }
 
-    /// Builds the feed of a collection.
+    /// Builds the feed of a collection. `is_file` tells links to files, such as `LICENSE`, from
+    /// links to pages, as [`Linker`] does.
     pub(crate) fn render(
         &self,
         site: &SiteUrl,
         app_name: &str,
         collection: &MarkdownCollection,
         content: &ContentRepository,
+        is_file: &(dyn Fn(&str) -> bool + Sync),
     ) -> Result<String> {
+        let linker = Linker::new(site, is_file);
         let title = self.title.as_deref().unwrap_or(app_name);
+        let author = self.author.as_deref().unwrap_or(app_name);
         let description = self.description.as_deref().unwrap_or(title);
         let home = collection
             .index
@@ -97,6 +109,7 @@ impl Feed {
         let feed = FeedInfo {
             title: &escape(title),
             description: &escape(description),
+            author: &escape(author),
             home: &escape(&site.absolute(&home)),
             url: &escape(&site.absolute(&self.path)),
         };
@@ -105,7 +118,7 @@ impl Feed {
             Format::Rss => {
                 rss_header(&mut xml, &feed);
                 for (entry, date) in entries {
-                    rss_item(&mut xml, site, entry, date)?;
+                    rss_item(&mut xml, site, &linker, entry, date)?;
                 }
                 xml.push_str("</channel></rss>");
             }
@@ -117,7 +130,7 @@ impl Feed {
                     .unwrap_or_else(|| Local::now().date_naive());
                 atom_header(&mut xml, &feed, updated);
                 for (entry, date) in entries {
-                    atom_entry(&mut xml, site, entry, date)?;
+                    atom_entry(&mut xml, site, &linker, entry, date)?;
                 }
                 xml.push_str("</feed>");
             }
@@ -144,6 +157,7 @@ impl From<String> for Feed {
 struct FeedInfo<'a> {
     title: &'a str,
     description: &'a str,
+    author: &'a str,
     home: &'a str,
     url: &'a str,
 }
@@ -158,9 +172,8 @@ struct Item {
 
 impl Item {
     /// The content has absolute links, because a feed reader shows it outside the site.
-    fn new(site: &SiteUrl, entry: &ContentEntry) -> Result<Self> {
-        let content =
-            Linker::new(site, &|_| false).absolutize(&entry.permalink, &entry.body_html)?;
+    fn new(site: &SiteUrl, linker: &Linker<'_>, entry: &ContentEntry) -> Result<Self> {
+        let content = linker.absolutize(&entry.permalink, &entry.body_html)?;
         Ok(Self {
             title: escape(&entry.title),
             description: escape(entry.description.as_deref().unwrap_or("")),
@@ -178,8 +191,14 @@ fn rss_header(xml: &mut String, feed: &FeedInfo<'_>) {
     );
 }
 
-fn rss_item(xml: &mut String, site: &SiteUrl, entry: &ContentEntry, date: NaiveDate) -> Result<()> {
-    let item = Item::new(site, entry)?;
+fn rss_item(
+    xml: &mut String,
+    site: &SiteUrl,
+    linker: &Linker<'_>,
+    entry: &ContentEntry,
+    date: NaiveDate,
+) -> Result<()> {
+    let item = Item::new(site, linker, entry)?;
     let date = date.and_time(chrono::NaiveTime::MIN).and_utc().to_rfc2822();
     let _ = write!(
         xml,
@@ -199,17 +218,18 @@ fn atom_header(xml: &mut String, feed: &FeedInfo<'_>, updated: NaiveDate) {
         feed.url,
         feed.url,
         timestamp(updated),
-        feed.title
+        feed.author
     );
 }
 
 fn atom_entry(
     xml: &mut String,
     site: &SiteUrl,
+    linker: &Linker<'_>,
     entry: &ContentEntry,
     date: NaiveDate,
 ) -> Result<()> {
-    let item = Item::new(site, entry)?;
+    let item = Item::new(site, linker, entry)?;
     let _ = write!(
         xml,
         r#"<entry><title>{}</title><link href="{}"/><id>{}</id><published>{}</published><updated>{}</updated>"#,
@@ -379,7 +399,7 @@ mod tests {
         let (config, content, site) = fixture();
         let feed = Feed::rss("/rss.xml").title("Blog");
         let xml = feed
-            .render(&site, "App", &config.collections[0], &content)
+            .render(&site, "App", &config.collections[0], &content, &|_| false)
             .unwrap();
         assert!(xml.contains("<title>Blog</title><link>https://example.com/docs/blog/</link><description>Blog</description>"), "{xml}");
         assert!(xml.contains(r#"<atom:link href="https://example.com/docs/rss.xml" rel="self""#));
@@ -405,7 +425,7 @@ mod tests {
         let (config, content, site) = fixture();
         let feed = Feed::atom("/blog/atom.xml").description("Notes");
         let xml = feed
-            .render(&site, "App", &config.collections[0], &content)
+            .render(&site, "App", &config.collections[0], &content, &|_| false)
             .unwrap();
         for expected in [
             r#"<feed xmlns="http://www.w3.org/2005/Atom"><title>App</title><subtitle>Notes</subtitle>"#,
@@ -434,7 +454,7 @@ mod tests {
         let site = SiteUrl::parse("https://example.com").unwrap();
         let content = ContentRepository::discover(temp.path(), &config, false).unwrap();
         let xml = Feed::from("/rss.xml")
-            .render(&site, "App", &config.collections[0], &content)
+            .render(&site, "App", &config.collections[0], &content, &|_| false)
             .unwrap();
         assert_eq!(xml.matches("<item>").count(), 20);
         assert!(xml.contains("<title>Post 25</title>") && !xml.contains("<title>Post 5</title>"));

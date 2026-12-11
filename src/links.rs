@@ -76,12 +76,17 @@ impl<'a> Linker<'a> {
     /// The published path of a path of the application: `/about` becomes `/about/`, and a file
     /// keeps its path.
     fn published_path(&self, path: &str) -> String {
-        let file = path.trim_start_matches('/');
-        if !path.ends_with('/') && !file.is_empty() && (self.is_file)(&decode(file)) {
+        if self.is_file(path) {
             path.to_owned()
         } else {
             published_path(path)
         }
+    }
+
+    /// Returns true if the site path `path`, such as `/LICENSE`, is a file of the output.
+    pub(crate) fn is_file(&self, path: &str) -> bool {
+        let file = path.trim_start_matches('/');
+        !path.ends_with('/') && !file.is_empty() && (self.is_file)(&decode(file))
     }
 
     /// Resolves `link` from the page at the published path `page`, such as `/blog/post/`.
@@ -173,11 +178,12 @@ impl<'a> Linker<'a> {
             if tag == "base"
                 && let Some(href) = element.get_attribute("href")
             {
-                if let Ok(url) = page_url.join(href.trim()) {
-                    *base.borrow_mut() = url;
-                }
+                // The base resolves from the page URL, so publish it before it changes the base.
                 if let Some(published) = publish(&href, Kind::Action) {
                     element.set_attribute("href", &published)?;
+                }
+                if let Ok(url) = page_url.join(href.trim()) {
+                    *base.borrow_mut() = url;
                 }
                 return Ok(());
             }
@@ -458,6 +464,17 @@ mod tests {
             Some("/docs/files/My%20Photo")
         );
         assert_eq!(published("/about").as_deref(), Some("/docs/about/"));
+    }
+
+    #[test]
+    fn a_relative_base_resolves_from_the_page_once() {
+        let html = r##"<head><base href="sub/"></head><img src="a.png">"##;
+        let (output, _) = rewrite(&site("https://example.com"), "/based/", html).unwrap();
+        assert!(output.contains(r#"<base href="/based/sub/">"#), "{output}");
+        assert!(
+            output.contains(r#"<img src="/based/sub/a.png">"#),
+            "{output}"
+        );
     }
 
     #[test]

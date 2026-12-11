@@ -18,11 +18,15 @@ pub(crate) fn encode_segment(name: &str) -> String {
     percent_encoding::utf8_percent_encode(name, ENCODED).to_string()
 }
 
+/// The characters other than letters and digits that a URL path segment can have without
+/// percent-encoding, as RFC 3986 defines them, and `%` for escapes. All are safe in file names.
+const SEGMENT_CHARACTERS: &[u8] = b"-._~!$&'()*+,;=:@%";
+
 /// Decodes one URL path segment. Returns `None` if the segment is not safe as a file name.
 fn decode_segment(segment: &str) -> Option<String> {
     let raw_safe = segment
         .bytes()
-        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~' | b'%'));
+        .all(|b| b.is_ascii_alphanumeric() || SEGMENT_CHARACTERS.contains(&b));
     let escapes_valid = segment.split('%').skip(1).all(|escape| {
         escape.len() >= 2 && escape.as_bytes()[..2].iter().all(u8::is_ascii_hexdigit)
     });
@@ -42,8 +46,9 @@ fn decode_segment(segment: &str) -> Option<String> {
 
 /// Checks that a URL path is absolute, has no query, and uses only safe segments.
 ///
-/// A segment can have letters, digits, `-`, `_`, `.`, `~` and percent-escapes, such as
-/// `My%20Photo.png`. Decoded, it must be a safe file name.
+/// A segment can have letters, digits, the other characters that RFC 3986 allows in a path,
+/// such as `@` in `/@adam`, and percent-escapes, such as `My%20Photo.png`. Decoded, it must be a
+/// safe file name.
 pub(crate) fn validate_url_path(path: &str) -> Result<()> {
     if !path.starts_with('/')
         || path.contains("//")
@@ -79,7 +84,21 @@ pub(crate) fn published_path(path: &str) -> String {
 /// `/about` becomes `/about/` in `about/index.html`, and `/feed.json` stays `feed.json`.
 pub(crate) fn output_path(path: &str) -> Result<(String, PathBuf)> {
     validate_url_path(path)?;
-    let published = published_path(path);
+    Ok(output_for(published_path(path)))
+}
+
+/// Maps the URL path of a file to its output file. The path does not change, so a file without
+/// an extension, such as `/docs/Makefile`, stays a file.
+pub(crate) fn file_output_path(path: &str) -> Result<(String, PathBuf)> {
+    validate_url_path(path)?;
+    if path.ends_with('/') {
+        return Err(BuildError::InvalidPath(path.to_owned()));
+    }
+    Ok(output_for(path.to_owned()))
+}
+
+/// The output file of a published URL path.
+fn output_for(published: String) -> (String, PathBuf) {
     // The output file has the decoded name: `/My%20Photo.png` is `My Photo.png`.
     let relative: PathBuf = published
         .split('/')
@@ -91,7 +110,7 @@ pub(crate) fn output_path(path: &str) -> Result<(String, PathBuf)> {
     } else {
         relative.to_owned()
     };
-    Ok((published, output))
+    (published, output)
 }
 
 /// Returns true if an output file is an HTML page.

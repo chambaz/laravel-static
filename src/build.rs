@@ -63,7 +63,7 @@ pub struct BrokenLink {
 pub enum BuildStage {
     /// Before the first page is rendered. The staging directory is empty.
     BeforeRender,
-    /// After all pages are written, before assets, the sitemap and feeds.
+    /// After all pages, redirect pages and feeds are written, before the assets and the sitemap.
     AfterRender,
     /// After all generated files are written, before the manifest.
     BeforePublish,
@@ -321,7 +321,8 @@ async fn render_pages(
                     from: target.canonical_path.clone(),
                 };
                 // A link with a path that cannot be exported is left to the broken link report.
-                if let Ok(found) = ExportTarget::new(path, source)
+                if !linker.is_file(path)
+                    && let Ok(found) = ExportTarget::new(path, source)
                     && !outputs.contains(&found.output_path)
                 {
                     outputs.insert_target(&found)?;
