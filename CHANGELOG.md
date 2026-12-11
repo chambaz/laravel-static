@@ -18,6 +18,7 @@
 - `StaticSiteConfig::smart_punctuation`.
 - In debug mode, the server reads changed content again and reloads open pages when a file changes. `SITE_DRAFTS=true` shows drafts in the server.
 - Relative links resolve from the published URL of a page, such as `/blog/post/`.
+- The build summary uses the singular form for one page, collection or asset.
 - `{path}` permalinks: the URL of an entry follows its directories, such as `/docs/cli/install/`.
 - Code blocks have `tabindex="0"`, so a keyboard can scroll them. Code fence titles, GitHub alerts, GitHub-style heading ids, and `ContentEntry::markdown`.
 - The broken link report includes links to fragments that a page does not have.

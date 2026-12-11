@@ -1,0 +1,14 @@
+{% extends "layouts.base" %}
+{% from "partials.ui" import button_classes %}
+{% block title %}Page not found - Laravel Static{% endblock %}
+{% block body %}
+<main id="main" tabindex="-1" class="mx-auto flex max-w-6xl flex-col items-center gap-4 px-4 py-32 text-center sm:px-6">
+  <p class="font-mono text-sm text-muted-foreground">404</p>
+  <h1 class="text-3xl font-semibold tracking-tight">This page does not exist</h1>
+  <p class="text-muted-foreground">Check the URL, or start from the documentation.</p>
+  <div class="mt-2 flex gap-3">
+    <a href="/" class="{{ button_classes('outline') }}">Home</a>
+    <a href="/docs/" class="{{ button_classes() }}">Documentation</a>
+  </div>
+</main>
+{% endblock %}

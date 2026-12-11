@@ -1,0 +1,64 @@
+{% extends "layouts.base" %}
+{% from "partials.ui" import icon, button_classes %}
+{% block title %}{{ page.title }} - Laravel Static{% endblock %}
+{% block description %}{{ page.description or "" }}{% endblock %}
+{% block body %}
+<div class="mx-auto flex max-w-6xl gap-10 px-4 sm:px-6">
+  <nav id="docs-menu" aria-label="Documentation" data-menu
+    class="fixed inset-x-0 top-14 bottom-0 z-30 hidden overflow-y-auto bg-background px-4 py-6 data-open:block lg:sticky lg:top-14 lg:block lg:h-[calc(100svh-3.5rem)] lg:w-56 lg:shrink-0 lg:px-0 lg:py-8">
+    {% for section in docs.sidebar %}
+    <div class="mb-6">
+      <h2 class="mb-2 px-2 text-xs font-medium text-muted-foreground">{{ section.label }}</h2>
+      <ul role="list" class="flex flex-col gap-0.5">
+        {% for link in section.links %}
+        <li>
+          <a href="{{ link.href }}"{% if link.current %} aria-current="page"{% endif %}
+            class="block rounded-md px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium">{{ link.label }}</a>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endfor %}
+  </nav>
+
+  <main id="main" tabindex="-1" class="min-w-0 flex-1 py-10 lg:py-12">
+    <article class="prose prose-site max-w-3xl prose-headings:font-semibold prose-headings:tracking-tight prose-code:font-medium prose-code:before:content-none prose-code:after:content-none">
+      <h1 id="_top" class="mb-3 text-3xl">{{ page.title }}</h1>
+      {% if page.description %}<p class="lead mt-0 text-lg">{{ page.description }}</p>{% endif %}
+      {{ content }}
+    </article>
+    <div class="mt-12 flex max-w-3xl flex-col gap-6">
+      <a href="{{ docs.edit_url }}" class="inline-flex w-fit items-center gap-2 text-sm text-muted-foreground hover:text-foreground">{{ icon("pencil", "size-3.5") }} Edit this page on GitHub</a>
+      {% if docs.previous or docs.next %}
+      <nav aria-label="Pages" class="grid gap-3 border-t pt-6 sm:grid-cols-2">
+        {% if docs.previous %}
+        <a rel="prev" href="{{ docs.previous.href }}" class="flex flex-col gap-1 rounded-lg border p-4 text-sm hover:bg-accent">
+          <span class="inline-flex items-center gap-1 text-muted-foreground">{{ icon("arrow-left", "size-3.5") }} Previous</span>
+          <span class="font-medium">{{ docs.previous.label }}</span>
+        </a>
+        {% else %}<span></span>{% endif %}
+        {% if docs.next %}
+        <a rel="next" href="{{ docs.next.href }}" class="flex flex-col items-end gap-1 rounded-lg border p-4 text-sm hover:bg-accent">
+          <span class="inline-flex items-center gap-1 text-muted-foreground">Next {{ icon("arrow-right", "size-3.5") }}</span>
+          <span class="font-medium">{{ docs.next.label }}</span>
+        </a>
+        {% endif %}
+      </nav>
+      {% endif %}
+    </div>
+  </main>
+
+  {% if docs.toc %}
+  <aside aria-labelledby="toc-title" class="sticky top-14 hidden h-[calc(100svh-3.5rem)] w-48 shrink-0 overflow-y-auto py-12 text-sm xl:block">
+    <h2 id="toc-title" class="mb-3 font-medium">On this page</h2>
+    <ul role="list" class="flex flex-col gap-2" data-toc>
+      {% for heading in docs.toc %}
+      <li class="{% if heading.level == 3 %}pl-3{% endif %}">
+        <a href="#{{ heading.id }}" class="text-muted-foreground hover:text-foreground aria-[current=true]:font-medium aria-[current=true]:text-foreground">{{ heading.title }}</a>
+      </li>
+      {% endfor %}
+    </ul>
+  </aside>
+  {% endif %}
+</div>
+{% endblock %}

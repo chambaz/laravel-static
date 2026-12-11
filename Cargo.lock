@@ -2232,6 +2232,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "laravel-static-site"
+version = "0.1.0"
+dependencies = [
+ "laravel-rust",
+ "laravel-static",
+ "serde",
+]
+
+[[package]]
 name = "laravel-vite-rust"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

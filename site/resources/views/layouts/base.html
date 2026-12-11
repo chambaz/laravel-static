@@ -1,0 +1,56 @@
+{% from "partials.ui" import icon, button_classes %}<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Laravel Static{% endblock %}</title>
+    <meta name="description" content="{% block description %}Build static websites as Laravel Rust applications.{% endblock %}">
+    {% if not_found is not defined %}<link rel="canonical" href="{{ url(current_path) }}">{% endif %}
+    <meta property="og:title" content="{{ self.title() }}">
+    <meta property="og:description" content="{{ self.description() }}">
+    <meta property="og:type" content="website">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="help" type="text/plain" href="/llms.txt">
+    <script>
+      // Apply the saved theme, or the system theme, before the page paints.
+      (() => {
+        let saved = null
+        try { saved = localStorage.getItem('theme') } catch {}
+        const dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches
+        document.documentElement.classList.toggle('dark', dark)
+      })()
+    </script>
+    <link rel="stylesheet" href="/css/site.css">
+    <script src="/js/site.js" defer></script>
+  </head>
+  <body class="min-h-svh">
+    <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 {{ button_classes() }}">Skip to content</a>
+    <header class="sticky top-0 z-40 border-b bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+      <div class="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 sm:px-6">
+        {% if in_docs %}
+        <button type="button" class="{{ button_classes('ghost', 'icon') }} -ml-2 lg:hidden" data-menu-button aria-controls="docs-menu" aria-expanded="false" aria-label="Open the documentation menu">
+          {{ icon("menu") }}
+        </button>
+        {% endif %}
+        <a href="/" class="flex items-center gap-2 font-semibold tracking-tight">
+          <span aria-hidden="true" class="grid size-6 place-items-center rounded-md bg-brand text-[0.7rem] font-bold text-white">LS</span>
+          Laravel Static
+        </a>
+        <nav aria-label="Main" class="ml-auto flex items-center gap-1">
+          <a href="/docs/" class="{{ button_classes('ghost', 'sm') }}"{% if in_docs %} aria-current="page"{% endif %}>Docs</a>
+          <a href="{{ repository }}" class="{{ button_classes('ghost', 'icon') }}" aria-label="Laravel Static on GitHub">{{ icon("github") }}</a>
+          <button type="button" class="{{ button_classes('ghost', 'icon') }}" data-theme-toggle aria-label="Switch to dark theme">
+            {{ icon("sun", "hidden dark:block") }}{{ icon("moon", "dark:hidden") }}
+          </button>
+        </nav>
+      </div>
+    </header>
+    {% block body %}{% endblock %}
+    <footer class="border-t">
+      <div class="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-8 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6">
+        <p>Laravel Static is an independent project, not an official Laravel package. MIT licensed.</p>
+        <p>This site is built with Laravel Static.</p>
+      </div>
+    </footer>
+  </body>
+</html>

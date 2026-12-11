@@ -1,0 +1,6 @@
+/node_modules/
+/public/css/
+/_site/
+/_site-drafts/
+.env
+*.local.mjs

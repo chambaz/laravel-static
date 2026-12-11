@@ -1,0 +1,16 @@
+[package]
+name = "laravel-static-site"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "The website and documentation of Laravel Static, built with Laravel Static"
+
+[lib]
+name = "app"
+path = "src/lib.rs"
+
+[dependencies]
+laravel-static = { path = ".." }
+laravel-rust = { version = "=0.3.0", default-features = false, features = ["minijinja"] }
+serde = { version = "1", features = ["derive"] }

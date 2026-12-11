@@ -52,14 +52,22 @@ pub async fn build(
         ));
     }
     console.success(format!(
-        "Published {} pages, {} collections and {} assets to {} in {} ms",
-        report.targets.len(),
-        report.collections,
-        report.assets,
+        "Published {}, {} and {} to {} in {} ms",
+        count(report.targets.len(), "page"),
+        count(report.collections, "collection"),
+        count(report.assets, "asset"),
         report.output.display(),
         report.elapsed.as_millis()
     ));
     Ok(())
+}
+
+/// `count` and `noun`, with the plural form of `noun` if `count` is not 1.
+fn count(count: usize, noun: &str) -> String {
+    match count {
+        1 => format!("1 {noun}"),
+        count => format!("{count} {noun}s"),
+    }
 }
 
 /// List the pages that a build exports.

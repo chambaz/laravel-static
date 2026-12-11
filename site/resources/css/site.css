@@ -1,0 +1,147 @@
+@import 'tailwindcss' source(none);
+@plugin '@tailwindcss/typography';
+@source '../views';
+@source '../../content';
+@source '../../src';
+@source '../../public/js';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* The neutral theme of shadcn/ui, with one accent color. */
+:root {
+  color-scheme: light;
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --brand: oklch(0.577 0.22 27);
+}
+
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --brand: oklch(0.704 0.191 22.216);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply scroll-pt-20;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+}
+
+/* Long-form documentation text, with the colors of the theme. */
+@utility prose-site {
+  --tw-prose-body: var(--foreground);
+  --tw-prose-headings: var(--foreground);
+  --tw-prose-lead: var(--muted-foreground);
+  --tw-prose-links: var(--foreground);
+  --tw-prose-bold: var(--foreground);
+  --tw-prose-counters: var(--muted-foreground);
+  --tw-prose-bullets: var(--muted-foreground);
+  --tw-prose-hr: var(--border);
+  --tw-prose-quotes: var(--foreground);
+  --tw-prose-quote-borders: var(--border);
+  --tw-prose-captions: var(--muted-foreground);
+  --tw-prose-code: var(--foreground);
+  --tw-prose-th-borders: var(--border);
+  --tw-prose-td-borders: var(--border);
+}
+
+/* Markdown details that the typography plugin does not cover. */
+@layer components {
+  .prose :where(h2, h3, h4) {
+    @apply scroll-mt-20;
+  }
+  .prose :where(code):not(:where(pre *)) {
+    @apply rounded-md bg-muted px-1.5 py-0.5;
+  }
+  .prose :where(pre) {
+    @apply rounded-lg border text-[0.8125rem] leading-relaxed;
+  }
+  .prose :where(a) {
+    @apply decoration-muted-foreground/40 underline-offset-4 hover:decoration-foreground;
+  }
+  .prose :where(table) {
+    @apply block overflow-x-auto text-sm;
+  }
+  .prose :where(figure.code-block) {
+    @apply my-6;
+  }
+  .prose :where(figure.code-block figcaption) {
+    @apply mt-0 rounded-t-lg border border-b-0 bg-muted px-4 py-2 font-mono text-xs text-muted-foreground;
+  }
+  .prose :where(figure.code-block pre) {
+    @apply mt-0 rounded-t-none;
+  }
+  /* GitHub alerts, styled as the Alert component of shadcn/ui. */
+  .prose :where(blockquote[class^='markdown-alert']) {
+    @apply grid gap-1 rounded-lg border bg-card px-4 py-3 text-sm font-normal text-card-foreground not-italic;
+  }
+  .prose :where(blockquote[class^='markdown-alert']) :where(p) {
+    @apply my-0 text-muted-foreground before:content-none after:content-none;
+  }
+  .prose :where(blockquote[class^='markdown-alert']) :where(p:first-child strong) {
+    @apply text-foreground;
+  }
+  .prose :where(blockquote.markdown-alert-warning, blockquote.markdown-alert-caution) {
+    @apply border-brand/40;
+  }
+}

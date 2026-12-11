@@ -1,0 +1,117 @@
+{% extends "layouts.base" %}
+{% from "partials.ui" import icon, button_classes, badge_classes, card_classes %}
+{% block title %}Laravel Static: build static websites as Laravel Rust applications{% endblock %}
+{% block body %}
+<main id="main" tabindex="-1">
+  <section class="mx-auto flex max-w-6xl flex-col items-center gap-6 px-4 pt-20 pb-16 text-center sm:px-6 sm:pt-28">
+    <a href="/docs/" class="{{ badge_classes('outline') }} gap-1.5 px-3 py-1 hover:bg-accent">
+      <span class="size-1.5 rounded-full bg-brand"></span> Preview for Laravel Rust 0.3
+    </a>
+    <h1 class="max-w-3xl text-4xl font-semibold tracking-tight text-balance sm:text-6xl">
+      Build static websites as Laravel Rust applications
+    </h1>
+    <p class="max-w-2xl text-lg text-pretty text-muted-foreground">
+      Laravel Static renders your routes and Markdown through the application router, and writes plain HTML that any static host can serve. The same application runs as a server while you write.
+    </p>
+    <div class="flex flex-wrap justify-center gap-3">
+      <a href="/docs/installation/" class="{{ button_classes('default', 'lg') }}">Get started {{ icon("arrow-right") }}</a>
+      <a href="{{ repository }}" class="{{ button_classes('outline', 'lg') }}">{{ icon("github") }} View on GitHub</a>
+    </div>
+    <div class="mt-2 flex max-w-full items-center gap-3 rounded-lg border bg-muted/50 py-1.5 pr-1.5 pl-4 font-mono text-sm">
+      <span class="text-muted-foreground select-none">$</span>
+      <code data-copy-source class="overflow-x-auto whitespace-nowrap">cargo add laravel-static --git https://github.com/chambaz/laravel-static</code>
+      <button type="button" class="{{ button_classes('ghost', 'icon') }} size-7" data-copy aria-label="Copy the command">
+        {{ icon("copy", "copy-icon") }}{{ icon("check", "check-icon hidden") }}
+      </button>
+    </div>
+  </section>
+
+  <section aria-labelledby="example-title" class="mx-auto max-w-6xl px-4 pb-20 sm:px-6">
+    <h2 id="example-title" class="sr-only">Example</h2>
+    <div class="grid gap-4 lg:grid-cols-5">
+      <div class="prose prose-site max-w-none min-w-0 lg:col-span-3 [&_figure]:my-0 [&_pre]:min-h-full">
+        {{ "```rust title=\"src/app.rs\"
+Application::configure()
+    .with_providers(|providers| {
+        providers.add(StaticSiteServiceProvider);
+    })
+    .with_config(|config, _| {
+        config
+            .section_mut::<StaticSiteConfig>()
+            // Publish every GET route without parameters.
+            .export_routes(true)
+            .collection(
+                MarkdownCollection::new(\"blog\")
+                    .index(\"/blog/\", \"blog.index\")
+                    .feed(\"/blog/rss.xml\"),
+            );
+    })
+```" | markdown }}
+      </div>
+      <div class="prose prose-site max-w-none min-w-0 lg:col-span-2 [&_figure]:my-0">
+        {{ "```text title=\"Terminal\"
+$ cargo run -- site:build
+Building static site...
+Published 24 pages, 1 collection and 12 assets
+to ./_site in 41 ms
+
+$ ls _site
+index.html  about/  blog/  css/
+sitemap.xml  404.html
+```" | markdown }}
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="features-title" class="border-t bg-muted/30">
+    <div class="mx-auto max-w-6xl px-4 py-20 sm:px-6">
+      <div class="mx-auto mb-12 max-w-2xl text-center">
+        <h2 id="features-title" class="text-3xl font-semibold tracking-tight">One application, two modes</h2>
+        <p class="mt-3 text-muted-foreground">Write handlers, views and Markdown as in any Laravel Rust application. Laravel Static adds what a static website needs.</p>
+      </div>
+      <ul role="list" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {% for feature in [
+          {"icon": "route", "title": "Routes are pages", "text": "Each page goes through the router, the middleware and the views of your application. Handlers can read services, files and databases.", "href": "/docs/routes/"},
+          {"icon": "file-text", "title": "Typed Markdown", "text": "Collections of Markdown files with TOML or YAML front matter, read into your own Rust types. A file that does not match fails the build.", "href": "/docs/collections/"},
+          {"icon": "shield-check", "title": "Safe builds", "text": "A build writes to a staging folder, and replaces the output only when every page succeeds. A failed build changes nothing.", "href": "/docs/deployment/"},
+          {"icon": "link", "title": "Links that work", "text": "Links get the path prefix and the trailing slash of the published site. Every link and every heading anchor is checked.", "href": "/docs/links/"},
+          {"icon": "refresh", "title": "A fast dev loop", "text": "Run the application as a server. Pages reload when you edit content, views or files, and drafts show while you write.", "href": "/docs/development/"},
+          {"icon": "rocket", "title": "Deploy anywhere", "text": "The output is HTML, feeds, a sitemap and your assets. Any static host can serve it, with no Rust on the server.", "href": "/docs/deployment/"}
+        ] %}
+        <li class="{{ card_classes() }} gap-3 px-6">
+          <span class="grid size-9 place-items-center rounded-md border bg-background">{{ icon(feature.icon, "size-4") }}</span>
+          <h3 class="font-semibold leading-none">{{ feature.title }}</h3>
+          <p class="text-sm text-muted-foreground">{{ feature.text }}</p>
+          <a href="{{ feature.href }}" class="mt-auto inline-flex items-center gap-1 text-sm font-medium underline-offset-4 hover:underline">Read more<span class="sr-only"> about {{ feature.title | lower }}</span> {{ icon("chevron-right", "size-3.5") }}</a>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+  </section>
+
+  <section aria-labelledby="steps-title" class="mx-auto max-w-6xl px-4 py-20 sm:px-6">
+    <h2 id="steps-title" class="mb-10 text-center text-3xl font-semibold tracking-tight">From application to static website</h2>
+    <ol role="list" class="grid gap-8 md:grid-cols-3">
+      {% for step in [
+        {"title": "Write the application", "text": "Add routes, handlers and MiniJinja views. Put Markdown in `content/`. Run it with `cargo run -- serve`."},
+        {"title": "Select what to publish", "text": "Export routes, add Markdown collections, and add route providers for pages with parameters, such as one page for each product."},
+        {"title": "Build and deploy", "text": "Run `cargo run -- site:build`, and upload `_site/` to any static host. Run `site:check` in CI to catch broken links."}
+      ] %}
+      <li class="flex flex-col gap-3">
+        <span class="grid size-8 place-items-center rounded-full border font-mono text-sm">{{ loop.index }}</span>
+        <h3 class="font-semibold">{{ step.title }}</h3>
+        <p class="text-sm text-muted-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.8125rem] [&_code]:text-foreground">{{ step.text | markdown(inline=true) }}</p>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+
+  <section class="border-t">
+    <div class="mx-auto flex max-w-6xl flex-col items-center gap-5 px-4 py-20 text-center sm:px-6">
+      <h2 class="text-3xl font-semibold tracking-tight">Start with one page</h2>
+      <p class="max-w-xl text-muted-foreground">Add Laravel Static to a Laravel Rust application, export the home page, and build. Add Markdown when you need it.</p>
+      <a href="/docs/installation/" class="{{ button_classes('default', 'lg') }}">Read the installation guide {{ icon("arrow-right") }}</a>
+    </div>
+  </section>
+</main>
+{% endblock %}

@@ -84,6 +84,17 @@ Deploy only the contents of `_site/` to any static host with directory indexes. 
 
 Keep TOML front matter and Markdown, configure a collection for your blog, move static assets to `public/`, and adapt Tera templates to Laravel's MiniJinja views. Configure native routes for custom pages; preserve existing paths. Section files, Zola-specific template functions, taxonomy pages and automatic shortcode migration are deferred.
 
+## Website
+
+`site/` is the website and documentation of Laravel Static, built with Laravel Static. It uses Tailwind CSS and the components of shadcn/ui, written as MiniJinja macros.
+
+```sh
+cd site
+npm install
+npm run check     # build the CSS, render every page and check every link
+npm run preview   # build the site, and serve it on http://127.0.0.1:4400
+```
+
 ## Development
 
 ```sh
