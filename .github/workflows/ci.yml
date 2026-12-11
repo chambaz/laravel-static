@@ -15,7 +15,9 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
-      - run: cargo doc --workspace --no-deps
+      # Only the crate: the example and the website are applications whose library is named
+      # app, as Laravel Rust expects, so their documentation would share one directory.
+      - run: cargo doc --no-deps
       - run: cargo package --list
       - name: Build sample website
         working-directory: examples/personal-site
