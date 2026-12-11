@@ -18,12 +18,22 @@ pub(crate) const GENERATOR: &str = "laravel-static";
 pub(crate) const SCHEMA_VERSION: u64 = 1;
 
 /// Takes the build lock for an output directory. The lock is released when the file is dropped.
+///
+/// The lock file is in the temporary directory of the system, so the project has no lock file to
+/// ignore. Its name has a hash of the absolute output path.
 pub(crate) fn lock(output: &Path) -> Result<File> {
     let (Some(parent), Some(name)) = (output.parent(), output.file_name()) else {
         return Err(BuildError::InvalidPath(output.display().to_string()));
     };
     fs::create_dir_all(parent).map_err(|e| BuildError::file(parent, e))?;
-    let path = parent.join(format!(".laravel-static-{}.lock", name.to_string_lossy()));
+    let parent = parent
+        .canonicalize()
+        .map_err(|e| BuildError::file(parent, e))?;
+    let key = parent.join(name);
+    let path = std::env::temp_dir().join(format!(
+        "laravel-static-{:016x}.lock",
+        fnv1a(key.to_string_lossy().as_bytes())
+    ));
     if fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err(BuildError::Symlink(path));
     }
@@ -36,6 +46,13 @@ pub(crate) fn lock(output: &Path) -> Result<File> {
     file.try_lock_exclusive()
         .map_err(|_| BuildError::Locked(output.to_owned()))?;
     Ok(file)
+}
+
+/// A hash that is the same in every process and every version of Rust.
+fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
+    })
 }
 
 /// Creates an empty staging directory next to the output directory.

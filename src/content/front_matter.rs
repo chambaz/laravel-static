@@ -9,7 +9,9 @@ use std::{any::Any, collections::BTreeMap, fmt, sync::Arc};
 pub(super) struct FrontMatter {
     pub title: String,
     pub description: Option<String>,
+    #[serde(default, deserialize_with = "date")]
     pub date: Option<NaiveDate>,
+    #[serde(default, deserialize_with = "date")]
     pub updated: Option<NaiveDate>,
     pub slug: Option<String>,
     #[serde(default)]
@@ -84,6 +86,25 @@ impl fmt::Debug for DataType {
     }
 }
 
+/// Reads a date, such as `2026-12-10`, or the date of a date-time, such as
+/// `2026-12-10T09:30:00Z` or `2026-12-10 09:30`.
+fn date<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<NaiveDate>, D::Error> {
+    let Some(value) = Option::<String>::deserialize(deserializer)? else {
+        return Ok(None);
+    };
+    let day = match value.get(10..11) {
+        Some("T" | "t" | " ") => &value[..10],
+        _ => &value,
+    };
+    NaiveDate::parse_from_str(day, "%Y-%m-%d")
+        .map(Some)
+        .map_err(|_| {
+            serde::de::Error::custom(format!(
+                "invalid date {value:?}, expected a date such as 2026-12-10"
+            ))
+        })
+}
+
 /// Splits a content file into its front matter and its Markdown body.
 pub(super) fn parse(source: &str) -> Result<(FrontMatter, &str), String> {
     let mut lines = source.split_inclusive('\n');
@@ -153,6 +174,24 @@ mod tests {
     }
 
     #[test]
+    fn reads_date_times_as_their_date() {
+        for source in [
+            "+++\ntitle = \"A\"\ndate = 2026-12-10T09:30:00Z\n+++\n",
+            "+++\ntitle = \"A\"\ndate = 2026-12-10T09:30:00-08:00\n+++\n",
+            "+++\ntitle = \"A\"\ndate = 2026-12-10 09:30:00\n+++\n",
+            "---\ntitle: A\ndate: 2026-12-10T09:30:00Z\n---\n",
+            "---\ntitle: A\ndate: \"2026-12-10 09:30\"\n---\n",
+        ] {
+            let (matter, _) = parse(source).unwrap();
+            assert_eq!(
+                matter.date,
+                NaiveDate::from_ymd_opt(2026, 12, 10),
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
     fn reads_yaml() {
         let source =
             "---\r\ntitle: Hello\r\ndate: 2020-01-02\r\ndraft: true\r\nslug: custom\r\n---\r\nBody";
@@ -175,7 +214,7 @@ mod tests {
             ("---\n---\n", "title"),
             ("---\ndate: 2020-01-01\n---\n", "title"),
             ("+++\ntitle = \n+++\n", "TOML"),
-            ("---\ntitle: Hello\ndate: tomorrow\n---\n", "input"),
+            ("---\ntitle: Hello\ndate: tomorrow\n---\n", "invalid date"),
             ("---\n- a list\n---\n", "sequence"),
         ] {
             let error = parse(source).unwrap_err();

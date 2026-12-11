@@ -372,7 +372,13 @@ impl MarkdownCollection {
     /// The URL path of the entry with `slug`.
     pub(crate) fn entry_path(&self, slug: &str) -> String {
         let placeholder = if self.uses_path() { "{path}" } else { "{slug}" };
-        self.permalink.replace(placeholder, slug)
+        // The root `index.md` of a `{path}` collection has an empty path.
+        self.permalink.replace(placeholder, slug).replace("//", "/")
+    }
+
+    /// The URL path that a `{path}` collection starts at, such as `/docs/`.
+    pub(crate) fn path_prefix(&self) -> &str {
+        self.permalink.split("{path}").next().unwrap_or("/")
     }
 
     /// Returns true if bundle files are published in the directory of an entry.

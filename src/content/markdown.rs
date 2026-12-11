@@ -163,7 +163,7 @@ impl Markdown<'_> {
                 id,
             }) => Event::Start(Tag::Link {
                 link_type,
-                dest_url: safe_url(dest_url),
+                dest_url: safe_url(dest_url, false),
                 title,
                 id,
             }),
@@ -174,7 +174,7 @@ impl Markdown<'_> {
                 id,
             }) => Event::Start(Tag::Image {
                 link_type,
-                dest_url: safe_url(dest_url),
+                dest_url: safe_url(dest_url, true),
                 title,
                 id,
             }),
@@ -240,21 +240,30 @@ fn count_words(text: &str) -> usize {
     text.split_whitespace().count()
 }
 
-fn safe_url(url: CowStr<'_>) -> CowStr<'_> {
-    if is_safe_url(&url) { url } else { "#".into() }
+fn safe_url(url: CowStr<'_>, image: bool) -> CowStr<'_> {
+    if is_safe_url(&url, image) {
+        url
+    } else {
+        "#".into()
+    }
 }
 
-/// Returns false for a URL with a scheme that a browser can execute, such as `javascript:`.
-fn is_safe_url(url: &str) -> bool {
+/// Returns false for a URL with a scheme that a browser can run, such as `javascript:`.
+///
+/// `data:` URLs are allowed only for images, as `data:image/..`, which a browser cannot run.
+/// Other schemes, such as `tel:` and `sms:`, are allowed.
+fn is_safe_url(url: &str, image: bool) -> bool {
     let cleaned: String = url
         .chars()
         .filter(|c| !c.is_ascii_control() && !c.is_whitespace())
-        .collect();
+        .collect::<String>()
+        .to_ascii_lowercase();
     match cleaned.split_once(':') {
-        Some((scheme, _)) if !scheme.contains('/') => matches!(
-            scheme.to_ascii_lowercase().as_str(),
-            "http" | "https" | "mailto"
-        ),
+        Some((scheme, rest)) if !scheme.contains(['/', '?', '#']) => match scheme {
+            "javascript" | "vbscript" => false,
+            "data" => image && rest.starts_with("image/"),
+            _ => true,
+        },
         _ => true,
     }
 }
@@ -301,6 +310,14 @@ mod tests {
     }
 
     #[test]
+    fn data_urls_are_allowed_only_for_images() {
+        assert!(is_safe_url("data:image/png;base64,AAAA", true));
+        assert!(!is_safe_url("data:image/png;base64,AAAA", false));
+        assert!(!is_safe_url("data:text/html,<script>", true));
+        assert!(!is_safe_url("JavaScript:alert(1)", true));
+    }
+
+    #[test]
     fn keeps_safe_urls() {
         for url in [
             "https://example.com",
@@ -310,8 +327,11 @@ mod tests {
             "../relative",
             "#anchor",
             "/path/with:colon",
+            "tel:+15551234",
+            "sms:+15551234",
+            "ftp://example.com/file",
         ] {
-            assert!(is_safe_url(url), "{url}");
+            assert!(is_safe_url(url, false), "{url}");
         }
     }
 

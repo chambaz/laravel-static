@@ -100,6 +100,7 @@ impl ServiceProvider for StaticSiteServiceProvider {
         let highlighting = config.highlighting.clone();
         let smart_punctuation = config.smart_punctuation;
         let collections = config.collections.clone();
+        let base = app.config().app.base_path.clone();
         app.views().minijinja(move |environment| {
             let highlighting = highlighting.clone();
             environment.add_filter("markdown", move |text: &str, options: Kwargs| {
@@ -136,17 +137,32 @@ impl ServiceProvider for StaticSiteServiceProvider {
                 route.get(dev::VERSION_PATH, dev::current_version);
             }
             for collection in collections {
-                register_collection(route, Arc::new(collection));
+                let has_root = base.join(&collection.directory).join("index.md").is_file();
+                register_collection(route, Arc::new(collection), has_root);
             }
         });
     }
 }
 
 /// Registers the entry, bundle file, listing and feed routes of a collection.
-fn register_collection(route: &mut laravel::routing::Router, collection: Arc<MarkdownCollection>) {
+///
+/// `has_root` is true if a `{path}` collection has an `index.md` at its root. Then the collection
+/// also serves the URL that it starts at, such as `/docs/`. A new root `index.md` needs a restart.
+fn register_collection(
+    route: &mut laravel::routing::Router,
+    collection: Arc<MarkdownCollection>,
+    has_root: bool,
+) {
     if collection.uses_path() {
         // `{path}` has slashes, so one wildcard route serves the entries and their bundle files.
-        let prefix = collection.permalink.split("{path}").next().unwrap_or("/");
+        let prefix = collection.path_prefix();
+        if has_root {
+            let entries = Arc::clone(&collection);
+            route.get(prefix, move |repository: Inject<ContentRepository>| {
+                let collection = Arc::clone(&entries);
+                async move { path_entry(&collection, &repository, "").await }
+            });
+        }
         let entries = Arc::clone(&collection);
         route.get(
             &format!("{prefix}{{*path}}"),
@@ -354,9 +370,13 @@ fn unwrap_paragraph(html: &str) -> Option<&str> {
     (!inner.contains("<p>")).then_some(inner)
 }
 
+/// The site data of collection views. `url` is the origin, such as `https://example.com`,
+/// without the deployment prefix: links to the site get the prefix when the build rewrites them,
+/// as they do with Laravel's `url()`.
 fn site_data() -> serde_json::Value {
     let app = &laravel::config().app;
-    serde_json::json!({ "url": app.url, "name": app.name })
+    let url = SiteUrl::parse(&app.url).map_or_else(|_| app.url.clone(), |site| site.origin());
+    serde_json::json!({ "url": url, "name": app.name })
 }
 
 #[cfg(test)]

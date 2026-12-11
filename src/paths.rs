@@ -5,19 +5,52 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-/// Checks that a URL path is absolute, has no query or escape, and uses only safe segments.
+/// The characters that a URL path segment can have without percent-encoding.
+const ENCODED: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'~');
+
+/// Percent-encodes a file name for a URL path segment: `My Photo@2x.png` becomes
+/// `My%20Photo%402x.png`.
+pub(crate) fn encode_segment(name: &str) -> String {
+    percent_encoding::utf8_percent_encode(name, ENCODED).to_string()
+}
+
+/// Decodes one URL path segment. Returns `None` if the segment is not safe as a file name.
+fn decode_segment(segment: &str) -> Option<String> {
+    let raw_safe = segment
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~' | b'%'));
+    let escapes_valid = segment.split('%').skip(1).all(|escape| {
+        escape.len() >= 2 && escape.as_bytes()[..2].iter().all(u8::is_ascii_hexdigit)
+    });
+    if !raw_safe || !escapes_valid {
+        return None;
+    }
+    let decoded = percent_encoding::percent_decode_str(segment)
+        .decode_utf8()
+        .ok()?
+        .into_owned();
+    let safe = decoded != "."
+        && decoded != ".."
+        && !decoded.contains(['/', '\\'])
+        && !decoded.chars().any(char::is_control);
+    safe.then_some(decoded)
+}
+
+/// Checks that a URL path is absolute, has no query, and uses only safe segments.
+///
+/// A segment can have letters, digits, `-`, `_`, `.`, `~` and percent-escapes, such as
+/// `My%20Photo.png`. Decoded, it must be a safe file name.
 pub(crate) fn validate_url_path(path: &str) -> Result<()> {
-    let safe_segment = |segment: &str| {
-        segment != "."
-            && segment != ".."
-            && segment
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
-    };
     if !path.starts_with('/')
         || path.contains("//")
-        || path.contains(['?', '#', '%', '\\', '{', '}'])
-        || !path.trim_matches('/').split('/').all(safe_segment)
+        || !path
+            .trim_matches('/')
+            .split('/')
+            .all(|segment| segment.is_empty() || decode_segment(segment).is_some())
     {
         return Err(BuildError::InvalidPath(path.to_owned()));
     }
@@ -47,7 +80,12 @@ pub(crate) fn published_path(path: &str) -> String {
 pub(crate) fn output_path(path: &str) -> Result<(String, PathBuf)> {
     validate_url_path(path)?;
     let published = published_path(path);
-    let relative = Path::new(published.trim_start_matches('/'));
+    // The output file has the decoded name: `/My%20Photo.png` is `My Photo.png`.
+    let relative: PathBuf = published
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+        .filter_map(decode_segment)
+        .collect();
     let output = if published.ends_with('/') {
         relative.join("index.html")
     } else {
@@ -113,6 +151,11 @@ mod tests {
             ("/feed.json", "/feed.json", "feed.json"),
             ("/a/robots.txt", "/a/robots.txt", "a/robots.txt"),
             ("/v1.2/", "/v1.2/", "v1.2/index.html"),
+            (
+                "/files/My%20Photo%402x.png",
+                "/files/My%20Photo%402x.png",
+                "files/My Photo@2x.png",
+            ),
         ] {
             let (canonical, output) = output_path(path).unwrap();
             assert_eq!(canonical, url, "{path}");
@@ -147,6 +190,23 @@ mod tests {
         ] {
             assert!(output_path(path).is_err(), "{path}");
         }
+    }
+
+    #[test]
+    fn rejects_unsafe_escapes() {
+        for path in [
+            "/%2e%2e/x",
+            "/a%2fb",
+            "/a%5cb",
+            "/a%00",
+            "/a%zz",
+            "/a%2",
+            "/%c3",
+        ] {
+            assert!(output_path(path).is_err(), "{path}");
+        }
+        assert_eq!(encode_segment("My Photo@2x.png"), "My%20Photo%402x.png");
+        assert_eq!(encode_segment("caf\u{e9}.png"), "caf%C3%A9.png");
     }
 
     #[test]

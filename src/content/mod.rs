@@ -212,7 +212,8 @@ fn read_entry(
         None => segments.last().cloned().unwrap_or_default(),
     };
     let valid = match collection.uses_path() {
-        true => slug.split('/').all(valid_slug),
+        // An empty path is the root `index.md` of the collection.
+        true => slug.is_empty() || slug.split('/').all(valid_slug),
         false => valid_slug(&slug),
     };
     if !valid {
@@ -491,16 +492,11 @@ mod tests {
     }
 
     #[test]
-    fn a_path_collection_rejects_an_index_at_its_root() {
+    fn a_root_index_is_the_start_of_a_path_collection() {
         let (temp, mut config) = site(&[("content/docs/index.md", "---\ntitle: Home\n---\n")]);
         config.collections[0] = MarkdownCollection::new("docs").permalink("/docs/{path}/");
-        let error = ContentRepository::discover(temp.path(), &config, false)
-            .unwrap_err()
-            .to_string();
-        assert!(
-            error.contains("index.md") && error.contains("invalid slug"),
-            "{error}"
-        );
+        let repo = ContentRepository::discover(temp.path(), &config, false).unwrap();
+        assert_eq!(repo.find("docs", "").unwrap().permalink, "/docs/");
     }
 
     #[test]

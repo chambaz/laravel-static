@@ -1,7 +1,7 @@
 //! The export plan: every page and asset of a build, validated before rendering starts.
 use crate::{
     BuildError, BuildOptions, ContentRepository, Result, StaticSiteConfig,
-    paths::{ensure_no_symlink, ensure_relative, output_path},
+    paths::{encode_segment, ensure_no_symlink, ensure_relative, output_path, validate_url_path},
     publish::MANIFEST,
     site::SiteUrl,
 };
@@ -185,11 +185,13 @@ impl Plan {
                 candidates.push((entry.permalink.clone(), source));
                 for asset in &entry.assets {
                     let file = asset.file_name().unwrap_or_default().to_string_lossy();
+                    let path = format!("{}{}", entry.permalink, encode_segment(&file));
+                    validate_url_path(&path).map_err(|e| BuildError::content(asset, e))?;
                     let source = ExportSource::BundleFile {
                         collection: name.clone(),
                         slug: entry.slug.clone(),
                     };
-                    candidates.push((format!("{}{file}", entry.permalink), source));
+                    candidates.push((path, source));
                 }
             }
         }

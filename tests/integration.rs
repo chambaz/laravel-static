@@ -311,16 +311,43 @@ async fn limits_apply_to_route_body_and_time() {
 #[tokio::test]
 async fn locked_output_and_asset_conflicts_are_rejected() {
     let t = tempfile::tempdir().unwrap();
+    let app = Application::configure()
+        .for_testing(t.path())
+        .with_env("APP_URL", "https://example.com")
+        .with_providers(|p| {
+            p.add(StaticSiteServiceProvider);
+        })
+        .with_config(|c, _| {
+            c.section_mut::<StaticSiteConfig>().route("/slow");
+        })
+        .with_routing(|r, _| {
+            r.routes(|r| {
+                r.get("/slow", || async {
+                    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                    Html::raw("Slow")
+                });
+            });
+        })
+        .create();
+    // Two builds for the same output at the same time: one waits for nothing and fails.
+    let options = BuildOptions::default();
+    let (first, second) = tokio::join!(
+        BuildService.build(&app, &options),
+        BuildService.build(&app, &options),
+    );
+    let errors: Vec<String> = [first, second]
+        .into_iter()
+        .filter_map(|result| result.err().map(|e| e.to_string()))
+        .collect();
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(errors[0].contains("another build"), "{errors:?}");
+    let leftovers: Vec<_> = fs::read_dir(t.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with(".laravel-static"))
+        .collect();
+    assert!(leftovers.is_empty(), "{leftovers:?}");
     let app = application(t.path(), &["/"], false);
-    let lock = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(t.path().join(".laravel-static-_site.lock"))
-        .unwrap();
-    fs2::FileExt::lock_exclusive(&lock).unwrap();
-    let result = BuildService.build(&app, &BuildOptions::default()).await;
-    assert!(result.unwrap_err().to_string().contains("another build"));
-    drop(lock);
     fs::create_dir(t.path().join("public")).unwrap();
     fs::write(t.path().join("public/index.html"), "collision").unwrap();
     assert!(
@@ -331,7 +358,9 @@ async fn locked_output_and_asset_conflicts_are_rejected() {
             .to_string()
             .contains("collision")
     );
-    assert!(!t.path().join("_site").exists());
+    // The failed check leaves the output of the earlier build.
+    assert!(t.path().join("_site/slow/index.html").exists());
+    assert!(!t.path().join("_site/index.html").exists());
 }
 
 #[cfg(unix)]
@@ -533,7 +562,7 @@ fn blog(base: &Path, files: &[(&str, &str)]) -> Application {
     .unwrap();
     fs::write(
         base.join("resources/views/post.html"),
-        "<h1>{{ page.title }}</h1><p>{{ page.data.author }}, {{ page.reading_time }} min</p>\
+        "<link rel=\"canonical\" href=\"{{ site.url }}{{ page.permalink }}\"><h1>{{ page.title }}</h1><p>{{ page.data.author }}, {{ page.reading_time }} min</p>\
          {% for h in page.toc %}<a href=\"#{{ h.id }}\">{{ h.title }}</a>{% endfor %}{{ content }}\
          <footer>{{ \"Made with **care**\" | markdown(inline=true) }}</footer>",
     )
@@ -624,6 +653,7 @@ async fn collections_paginate_bundle_files_highlight_code_and_publish_feeds() {
 
     let essay = read(t.path(), "_site/writing/essay/index.html");
     for expected in [
+        r#"<link rel="canonical" href="https://example.com/site/writing/essay/">"#,
         "<p>Adam, 1 min</p>",
         r##"<a href="#setup">Setup</a>"##,
         r#"<h2 id="setup">"#,
@@ -916,4 +946,68 @@ async fn links_to_files_relative_redirects_and_base_urls_resolve_like_a_browser(
         .find(|t| t.request_path == "/section/old")
         .unwrap();
     assert_eq!(old.redirect.as_deref(), Some("/section/new/"));
+}
+
+#[tokio::test]
+async fn bundle_files_can_have_any_safe_name() {
+    let t = tempfile::tempdir().unwrap();
+    for (path, content) in [
+        (
+            "content/blog/trip/index.md",
+            "---\ntitle: Trip\n---\n![Photo](My%20Photo@2x.png)",
+        ),
+        ("content/blog/trip/My Photo@2x.png", "png"),
+    ] {
+        let path = t.path().join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+    let app = application(t.path(), &[], true);
+    app.get("/blog/trip/My%20Photo%402x.png").await.assert_ok();
+    let report = BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(read(t.path(), "_site/blog/trip/My Photo@2x.png"), "png");
+    assert!(report.broken_links.is_empty(), "{:?}", report.broken_links);
+    assert!(
+        report
+            .targets
+            .iter()
+            .any(|t| t.canonical_path == "/blog/trip/My%20Photo%402x.png")
+    );
+}
+
+#[tokio::test]
+async fn a_root_index_publishes_the_start_of_a_path_collection() {
+    let t = tempfile::tempdir().unwrap();
+    for (path, content) in [
+        (
+            "content/docs/index.md",
+            "---\ntitle: Welcome\n---\nSee [install](/docs/install/).",
+        ),
+        ("content/docs/install.md", "---\ntitle: Install\n---\n"),
+    ] {
+        let path = t.path().join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+    let app = Application::configure()
+        .for_testing(t.path())
+        .with_env("APP_URL", "https://example.com")
+        .with_providers(|p| {
+            p.add(StaticSiteServiceProvider);
+        })
+        .with_config(|c, _| {
+            c.section_mut::<StaticSiteConfig>()
+                .collection(MarkdownCollection::new("docs").permalink("/docs/{path}/"));
+        })
+        .create();
+    assert!(app.get("/docs/").await.text().contains("Welcome"));
+    let report = BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    assert!(read(t.path(), "_site/docs/index.html").contains("Welcome"));
+    assert!(report.broken_links.is_empty(), "{:?}", report.broken_links);
 }
