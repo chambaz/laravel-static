@@ -19,7 +19,7 @@
 - In debug mode, the server reads changed content again and reloads open pages when a file changes. `SITE_DRAFTS=true` shows drafts in the server.
 - Relative links resolve from the published URL of a page, such as `/blog/post/`.
 - The build summary uses the singular form for one page, collection or asset.
-- URL paths can have the characters that RFC 3986 allows in a path, such as `@` in `/@adam`. With `export_routes(true)`, a route that cannot be published fails the build; it is no longer left out.
+- URL paths can have the characters that RFC 3986 allows in a path, such as `@` in `/@adam`, except `:` and `*`. With `export_routes(true)`, a route that cannot be published fails the build; it is no longer left out.
 - The root `index.md` of a `{path}` collection publishes its bundle files. A draft root `index.md` is left out with `export_routes(true)`.
 - Files without an extension, such as `Makefile` in a page bundle or `LICENSE` in `public/`, stay files in bundles, crawls and feeds.
 - A relative `<base href>` resolves from the page once.

@@ -27,11 +27,6 @@
     <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 {{ button_classes() }}">Skip to content</a>
     <header class="sticky top-0 z-40 border-b bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div class="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 sm:px-6">
-        {% if in_docs %}
-        <button type="button" class="{{ button_classes('ghost', 'icon') }} -ml-2 lg:hidden" data-menu-button aria-controls="docs-menu" aria-expanded="false" aria-label="Open the documentation menu">
-          {{ icon("menu") }}
-        </button>
-        {% endif %}
         <a href="/" class="flex items-center gap-2 font-semibold tracking-tight">
           <span aria-hidden="true" class="grid size-6 place-items-center rounded-md bg-brand text-[0.7rem] font-bold text-white">LS</span>
           Laravel Static

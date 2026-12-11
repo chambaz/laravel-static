@@ -1,4 +1,4 @@
-// The theme switch, the documentation menu, copy buttons and the table of contents.
+// The theme switch, copy buttons and the table of contents.
 // Every page works without this script.
 
 document.querySelectorAll('[data-theme-toggle]').forEach((button) => {
@@ -17,29 +17,6 @@ document.querySelectorAll('[data-theme-toggle]').forEach((button) => {
     label()
   })
 })
-
-// The documentation menu: a full-screen panel on small screens.
-{
-  const button = document.querySelector('[data-menu-button]')
-  const menu = document.querySelector('[data-menu]')
-  if (button && menu) {
-    const setOpen = (open) => {
-      menu.toggleAttribute('data-open', open)
-      button.setAttribute('aria-expanded', String(open))
-      button.setAttribute('aria-label', open ? 'Close the documentation menu' : 'Open the documentation menu')
-      document.body.classList.toggle('overflow-hidden', open)
-    }
-    button.addEventListener('click', () => setOpen(!menu.hasAttribute('data-open')))
-    menu.addEventListener('click', (event) => event.target.closest('a') && setOpen(false))
-    document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && menu.hasAttribute('data-open')) {
-        setOpen(false)
-        button.focus()
-      }
-    })
-    matchMedia('(min-width: 64rem)').addEventListener('change', () => setOpen(false))
-  }
-}
 
 // Copy buttons: for the install command, and for each code block.
 const copy = async (button, text) => {

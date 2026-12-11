@@ -39,6 +39,7 @@ pub fn configure() -> ApplicationBuilder {
 fn routes(route: &mut Router) {
     route.get("/", handlers::home);
     route.get("/404.html", handlers::not_found);
+    route.get("/robots.txt", handlers::robots);
     route.get("/llms.txt", handlers::llms);
     route.get("/llms-full.txt", handlers::llms_full);
     route.fallback(handlers::not_found);

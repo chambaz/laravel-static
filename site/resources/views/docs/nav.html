@@ -1,0 +1,14 @@
+{#- The links of the documentation sidebar, in sections. -#}
+{% for section in docs.sidebar %}
+<div class="mb-6">
+  <h2 class="mb-2 px-2 text-xs font-medium text-muted-foreground">{{ section.label }}</h2>
+  <ul role="list" class="flex flex-col gap-0.5">
+    {% for link in section.links %}
+    <li>
+      <a href="{{ link.href }}"{% if link.current %} aria-current="page"{% endif %}
+        class="block rounded-md px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium">{{ link.label }}</a>
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endfor %}

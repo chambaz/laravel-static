@@ -18,7 +18,7 @@ config.section_mut::<StaticSiteConfig>().export_routes(true);
 
 Routes below `/_` are internal to Laravel, and are left out. So are routes for a domain.
 
-A path can have letters, digits, `-`, `_`, `.`, `~` and the other characters that a URL path allows without encoding, such as `@` in `/@adam`. A route with another character, such as a space or a quote, fails the build, and the error names the route.
+A path can have letters, digits, `-`, `_`, `.`, `~` and the other characters that a URL path allows without encoding, such as `@` in `/@adam`. A route with another character, such as a space, a quote, `:` or `*`, fails the build, and the error names the route. `:` and `*` are left out because Windows does not allow them in file names.
 
 > [!WARNING]
 > Turn on `export_routes` only if every route without parameters is public. A build sends anonymous requests, so a route that needs a signed-in user fails the build. A route that changes data, such as a `GET` route that counts visits, runs once for each build.

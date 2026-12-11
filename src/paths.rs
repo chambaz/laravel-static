@@ -19,8 +19,9 @@ pub(crate) fn encode_segment(name: &str) -> String {
 }
 
 /// The characters other than letters and digits that a URL path segment can have without
-/// percent-encoding, as RFC 3986 defines them, and `%` for escapes. All are safe in file names.
-const SEGMENT_CHARACTERS: &[u8] = b"-._~!$&'()*+,;=:@%";
+/// percent-encoding, as RFC 3986 defines them, and `%` for escapes. `:` and `*` are left out,
+/// because Windows does not allow them in file names.
+const SEGMENT_CHARACTERS: &[u8] = b"-._~!$&'()+,;=@%";
 
 /// Decodes one URL path segment. Returns `None` if the segment is not safe as a file name.
 fn decode_segment(segment: &str) -> Option<String> {
@@ -46,8 +47,8 @@ fn decode_segment(segment: &str) -> Option<String> {
 
 /// Checks that a URL path is absolute, has no query, and uses only safe segments.
 ///
-/// A segment can have letters, digits, the other characters that RFC 3986 allows in a path,
-/// such as `@` in `/@adam`, and percent-escapes, such as `My%20Photo.png`. Decoded, it must be a
+/// A segment can have letters, digits, the other characters that RFC 3986 allows in a path
+/// except `:` and `*`, such as `@` in `/@adam`, and percent-escapes, such as `My%20Photo.png`. Decoded, it must be a
 /// safe file name.
 pub(crate) fn validate_url_path(path: &str) -> Result<()> {
     if !path.starts_with('/')
@@ -206,9 +207,19 @@ mod tests {
             "/{slug}",
             "/caf\u{e9}",
             "/a b",
+            "/a:b",
+            "/a*b",
+            "/a\"b",
         ] {
             assert!(output_path(path).is_err(), "{path}");
         }
+    }
+
+    #[test]
+    fn accepts_the_path_characters_of_rfc_3986() {
+        let (published, output) = output_path("/@adam/it's(1)+2,3;a=b!$&").unwrap();
+        assert_eq!(published, "/@adam/it's(1)+2,3;a=b!$&/");
+        assert_eq!(output, Path::new("@adam/it's(1)+2,3;a=b!$&/index.html"));
     }
 
     #[test]

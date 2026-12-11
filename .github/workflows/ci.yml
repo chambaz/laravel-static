@@ -27,6 +27,24 @@ jobs:
           test -f _site/index.html
           test -f _site/blog/hello-world/index.html
           test -f _site/sitemap.xml
+  website:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - name: Check the website
+        working-directory: site
+        run: |
+          npm ci
+          npm run css
+          cp .env.example .env
+          cargo run --locked -- site:check
   dependency-policy:
     runs-on: ubuntu-latest
     steps:

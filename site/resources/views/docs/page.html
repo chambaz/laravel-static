@@ -3,22 +3,21 @@
 {% block title %}{{ page.title }} - Laravel Static{% endblock %}
 {% block description %}{{ page.description or "" }}{% endblock %}
 {% block body %}
+{#- On small screens, the sidebar is a disclosure below the header. It needs no script. -#}
+<details class="group border-b lg:hidden">
+  <summary class="mx-auto flex h-12 max-w-6xl cursor-pointer list-none items-center gap-2 px-4 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:px-6 [&::-webkit-details-marker]:hidden">
+    {{ icon("chevron-right", "size-4 text-muted-foreground transition-transform group-open:rotate-90") }}
+    <span class="font-medium">Menu</span>
+    <span aria-hidden="true" class="text-muted-foreground">/</span>
+    <span class="truncate text-muted-foreground">{{ page.title }}</span>
+  </summary>
+  <nav aria-label="Documentation" class="mx-auto max-w-6xl px-4 pt-2 pb-4 sm:px-6">
+    {% include "docs.nav" %}
+  </nav>
+</details>
 <div class="mx-auto flex max-w-6xl gap-10 px-4 sm:px-6">
-  <nav id="docs-menu" aria-label="Documentation" data-menu
-    class="fixed inset-x-0 top-14 bottom-0 z-30 hidden overflow-y-auto bg-background px-4 py-6 data-open:block lg:sticky lg:top-14 lg:block lg:h-[calc(100svh-3.5rem)] lg:w-56 lg:shrink-0 lg:px-0 lg:py-8">
-    {% for section in docs.sidebar %}
-    <div class="mb-6">
-      <h2 class="mb-2 px-2 text-xs font-medium text-muted-foreground">{{ section.label }}</h2>
-      <ul role="list" class="flex flex-col gap-0.5">
-        {% for link in section.links %}
-        <li>
-          <a href="{{ link.href }}"{% if link.current %} aria-current="page"{% endif %}
-            class="block rounded-md px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium">{{ link.label }}</a>
-        </li>
-        {% endfor %}
-      </ul>
-    </div>
-    {% endfor %}
+  <nav aria-label="Documentation" class="sticky top-14 hidden h-[calc(100svh-3.5rem)] w-56 shrink-0 overflow-y-auto py-8 lg:block">
+    {% include "docs.nav" %}
   </nav>
 
   <main id="main" tabindex="-1" class="min-w-0 flex-1 py-10 lg:py-12">

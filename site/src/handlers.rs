@@ -73,10 +73,23 @@ fn text(body: String) -> Response {
 
 const SUMMARY: &str = "Laravel Static publishes a Laravel Rust application as a static website: it renders selected routes and Markdown collections through the application router, and writes HTML that any static host can serve.";
 
+/// The public URL of the site, with the deployment prefix and without a trailing slash, such as
+/// `https://example.com/project`. The build does not rewrite links in text files, so they use it.
+fn site_url() -> String {
+    laravel::config().app.url.trim_end_matches('/').to_owned()
+}
+
+/// `/robots.txt`: allows every crawler, and points to the sitemap.
+pub async fn robots() -> Response {
+    text(format!(
+        "User-agent: *\nAllow: /\n\nSitemap: {}/sitemap.xml\n",
+        site_url()
+    ))
+}
+
 /// `/llms.txt`: the documentation pages, as <https://llmstxt.org> describes.
 pub async fn llms(content: Inject<ContentRepository>) -> Response {
-    let site = laravel::url::to("/");
-    let site = site.trim_end_matches('/');
+    let site = site_url();
     let mut body = format!("# Laravel Static\n\n> {SUMMARY}\n\n## Documentation\n\n");
     for entry in navigation::ordered(&content) {
         body.push_str(&format!(
