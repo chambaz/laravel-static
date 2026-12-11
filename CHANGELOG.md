@@ -25,6 +25,8 @@
 - Files without an extension, such as `Makefile` in a page bundle or `LICENSE` in `public/`, stay files in bundles, crawls and feeds.
 - A relative `<base href>` resolves from the page once.
 - `Feed::author` sets the author of an Atom feed. The default is `APP_NAME`, not the feed title.
+- Dates are `jiff::civil::Date`, not `chrono::NaiveDate`: `ContentEntry::date` and `ContentEntry::updated` change type. chrono is unmaintained (RUSTSEC-2026-0543).
+- YAML front matter is read with serde-saphyr, a parser in safe Rust, instead of serde_yaml_ng, whose libyaml port is unmaintained (RUSTSEC-2024-0449). It follows YAML 1.2: `yes` and `no` are strings.
 - `{path}` permalinks: the URL of an entry follows its directories, such as `/docs/cli/install/`.
 - Code blocks have `tabindex="0"`, so a keyboard can scroll them. Code fence titles, GitHub alerts, GitHub-style heading ids, and `ContentEntry::markdown`.
 - The broken link report includes links to fragments that a page does not have.

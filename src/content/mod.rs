@@ -15,7 +15,7 @@ use crate::{
     BuildError, MarkdownCollection, Result, RussetConfig,
     paths::{output_path, valid_slug},
 };
-use chrono::{Local, NaiveDate};
+use jiff::{ZonedDateTime, civil::Date};
 use laravel::str::Str;
 use serde::Serialize;
 use std::{
@@ -36,8 +36,8 @@ pub struct ContentEntry {
     pub description: Option<String>,
     /// The URL path of the entry in the application, such as `/blog/hello/`.
     pub permalink: String,
-    pub date: Option<NaiveDate>,
-    pub updated: Option<NaiveDate>,
+    pub date: Option<Date>,
+    pub updated: Option<Date>,
     /// True if the entry is marked as a draft or has a date in the future.
     pub draft: bool,
     pub tags: Vec<String>,
@@ -94,7 +94,7 @@ impl ContentRepository {
     ///
     /// Drafts and future-dated entries are included only if `drafts` is true.
     pub(crate) fn discover(base: &Path, config: &RussetConfig, drafts: bool) -> Result<Self> {
-        let today = Local::now().date_naive();
+        let today = ZonedDateTime::now().date();
         let markdown = |collection: &MarkdownCollection| Markdown {
             raw_html: collection.raw_html,
             smart_punctuation: config.smart_punctuation,
@@ -191,7 +191,7 @@ fn read_entry(
     path: &Path,
     collection: &MarkdownCollection,
     markdown: Markdown<'_>,
-    today: NaiveDate,
+    today: Date,
 ) -> Result<ContentEntry> {
     let source = std::fs::read_to_string(path).map_err(|e| BuildError::file(path, e))?;
     let (matter, body) = front_matter::parse(&source).map_err(|e| BuildError::content(path, e))?;

@@ -11,4 +11,15 @@ allow = [
     "Zlib",
     "Unlicense",
     "BSL-1.0",
+    # File-level copyleft: it covers changes to the files of the dependency only. Used by
+    # cssparser, selectors and dtoa-short, through lol_html.
+    "MPL-2.0",
+    # A permissive license for data. Used by webpki-root-certs, through laravel-rust.
+    "CDLA-Permissive-2.0",
+]
+
+# giallo, the syntax highlighter, is EUPL-1.2. It is allowed for this crate only, as Zola
+# allows it, so that a new copyleft dependency still fails the check.
+exceptions = [
+    { name = "giallo", allow = ["EUPL-1.2"] },
 ]

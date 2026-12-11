@@ -6,7 +6,7 @@ use crate::{
     paths::{is_page, output_path},
     site::SiteUrl,
 };
-use chrono::{Local, NaiveDate};
+use jiff::{ZonedDateTime, civil::Date};
 use std::{collections::HashMap, fmt::Write};
 
 /// The maximum number of entries in one feed.
@@ -127,7 +127,7 @@ impl Feed {
                     .iter()
                     .map(|(entry, date)| entry.updated.unwrap_or(*date))
                     .max()
-                    .unwrap_or_else(|| Local::now().date_naive());
+                    .unwrap_or_else(|| ZonedDateTime::now().date());
                 atom_header(&mut xml, &feed, updated);
                 for (entry, date) in entries {
                     atom_entry(&mut xml, site, &linker, entry, date)?;
@@ -196,10 +196,11 @@ fn rss_item(
     site: &SiteUrl,
     linker: &Linker<'_>,
     entry: &ContentEntry,
-    date: NaiveDate,
+    date: Date,
 ) -> Result<()> {
     let item = Item::new(site, linker, entry)?;
-    let date = date.and_time(chrono::NaiveTime::MIN).and_utc().to_rfc2822();
+    // RFC 2822, at midnight UTC: `Wed, 1 Jan 2020 00:00:00 +0000`.
+    let date = date.strftime("%a, %-d %b %Y 00:00:00 +0000");
     let _ = write!(
         xml,
         "<item><title>{}</title><link>{}</link><guid>{}</guid><description>{}</description><content:encoded>{}</content:encoded><pubDate>{date}</pubDate></item>",
@@ -208,7 +209,7 @@ fn rss_item(
     Ok(())
 }
 
-fn atom_header(xml: &mut String, feed: &FeedInfo<'_>, updated: NaiveDate) {
+fn atom_header(xml: &mut String, feed: &FeedInfo<'_>, updated: Date) {
     let _ = write!(
         xml,
         r#"<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom"><title>{}</title><subtitle>{}</subtitle><link href="{}"/><link href="{}" rel="self" type="application/atom+xml"/><id>{}</id><updated>{}</updated><author><name>{}</name></author>"#,
@@ -227,7 +228,7 @@ fn atom_entry(
     site: &SiteUrl,
     linker: &Linker<'_>,
     entry: &ContentEntry,
-    date: NaiveDate,
+    date: Date,
 ) -> Result<()> {
     let item = Item::new(site, linker, entry)?;
     let _ = write!(
@@ -251,7 +252,7 @@ fn atom_entry(
 }
 
 /// An RFC 3339 timestamp at midnight UTC.
-fn timestamp(date: NaiveDate) -> String {
+fn timestamp(date: Date) -> String {
     format!("{date}T00:00:00Z")
 }
 

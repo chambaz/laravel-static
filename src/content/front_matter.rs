@@ -1,5 +1,5 @@
 //! TOML (`+++`) and YAML (`---`) front matter.
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 use std::{any::Any, collections::BTreeMap, fmt, sync::Arc};
@@ -10,9 +10,9 @@ pub(super) struct FrontMatter {
     pub title: String,
     pub description: Option<String>,
     #[serde(default, deserialize_with = "date")]
-    pub date: Option<NaiveDate>,
+    pub date: Option<Date>,
     #[serde(default, deserialize_with = "date")]
-    pub updated: Option<NaiveDate>,
+    pub updated: Option<Date>,
     pub slug: Option<String>,
     #[serde(default)]
     pub draft: bool,
@@ -88,7 +88,7 @@ impl fmt::Debug for DataType {
 
 /// Reads a date, such as `2026-12-10`, or the date of a date-time, such as
 /// `2026-12-10T09:30:00Z` or `2026-12-10 09:30`.
-fn date<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<NaiveDate>, D::Error> {
+fn date<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<Date>, D::Error> {
     let Some(value) = Option::<String>::deserialize(deserializer)? else {
         return Ok(None);
     };
@@ -96,13 +96,11 @@ fn date<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<Naiv
         Some("T" | "t" | " ") => &value[..10],
         _ => &value,
     };
-    NaiveDate::parse_from_str(day, "%Y-%m-%d")
-        .map(Some)
-        .map_err(|_| {
-            serde::de::Error::custom(format!(
-                "invalid date {value:?}, expected a date such as 2026-12-10"
-            ))
-        })
+    Date::strptime("%Y-%m-%d", day).map(Some).map_err(|_| {
+        serde::de::Error::custom(format!(
+            "invalid date {value:?}, expected a date such as 2026-12-10"
+        ))
+    })
 }
 
 /// Splits a content file into its front matter and its Markdown body.
@@ -121,9 +119,19 @@ pub(super) fn parse(source: &str) -> Result<(FrontMatter, &str), String> {
                 let table: toml::Table = toml::from_str(raw).map_err(|e| e.to_string())?;
                 toml_to_json(toml::Value::Table(table))
             } else {
-                match serde_yaml_ng::from_str(raw).map_err(|e| e.to_string())? {
-                    Value::Null => Value::Object(Map::new()),
-                    value => value,
+                // Empty YAML front matter has no fields.
+                match raw.trim() {
+                    "" => Value::Object(Map::new()),
+                    // YAML 1.2 booleans: `yes` and `no` are strings, such as a title `No`.
+                    raw => match serde_saphyr::from_str_with_options(
+                        raw,
+                        serde_saphyr::options! { strict_booleans: true },
+                    )
+                    .map_err(|e| e.to_string())?
+                    {
+                        Value::Null => Value::Object(Map::new()),
+                        value => value,
+                    },
                 }
             };
             let matter = serde_json::from_value(value).map_err(|e| e.to_string())?;
@@ -157,14 +165,15 @@ fn toml_to_json(value: toml::Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use jiff::civil::date as ymd;
 
     #[test]
     fn reads_toml_with_native_dates() {
         let source = "+++\ntitle = \"Hello\"\ndate = 2020-01-02\nupdated = \"2020-02-03\"\ntags = [\"rust\"]\ncustom = 1\n\n[extra]\nauthor = \"Adam\"\nseen = [2021-03-04]\n+++\nBody\n+++\n";
         let (matter, body) = parse(source).unwrap();
         assert_eq!(matter.title, "Hello");
-        assert_eq!(matter.date, NaiveDate::from_ymd_opt(2020, 1, 2));
-        assert_eq!(matter.updated, NaiveDate::from_ymd_opt(2020, 2, 3));
+        assert_eq!(matter.date, Some(ymd(2020, 1, 2)));
+        assert_eq!(matter.updated, Some(ymd(2020, 2, 3)));
         assert_eq!(matter.tags, ["rust"]);
         assert_eq!(matter.data["custom"], 1);
         assert_eq!(matter.data["extra"]["author"], "Adam");
@@ -183,11 +192,7 @@ mod tests {
             "---\ntitle: A\ndate: \"2026-12-10 09:30\"\n---\n",
         ] {
             let (matter, _) = parse(source).unwrap();
-            assert_eq!(
-                matter.date,
-                NaiveDate::from_ymd_opt(2026, 12, 10),
-                "{source}"
-            );
+            assert_eq!(matter.date, Some(ymd(2026, 12, 10)), "{source}");
         }
     }
 
@@ -197,7 +202,7 @@ mod tests {
             "---\r\ntitle: Hello\r\ndate: 2020-01-02\r\ndraft: true\r\nslug: custom\r\n---\r\nBody";
         let (matter, body) = parse(source).unwrap();
         assert_eq!(matter.title, "Hello");
-        assert_eq!(matter.date, NaiveDate::from_ymd_opt(2020, 1, 2));
+        assert_eq!(matter.date, Some(ymd(2020, 1, 2)));
         assert!(matter.draft);
         assert_eq!(matter.slug.as_deref(), Some("custom"));
         assert!(matter.data.is_empty());
