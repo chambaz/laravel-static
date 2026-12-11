@@ -17,6 +17,7 @@ mod plan;
 mod provider;
 mod publish;
 mod site;
+mod taxonomy;
 
 pub use build::{
     BrokenLink, BuildContext, BuildOptions, BuildReport, BuildService, BuildStage, BuildTask,
@@ -27,3 +28,4 @@ pub use error::{BuildError, RenderFailure, Result};
 pub use feed::Feed;
 pub use plan::{ExportSource, ExportTarget, RouteProvider};
 pub use provider::RussetServiceProvider;
+pub use taxonomy::{Taxonomy, Term, TermLink};

@@ -43,13 +43,17 @@ The fields `sitemap` (default `true`), `timeout` (default 30 seconds) and `max_b
 | `index(path, view)` | None | A listing page. |
 | `paginate(per_page)` | None | Splits the listing into pages. |
 | `feed(feed)` | None | Adds an RSS or Atom feed. |
+| `taxonomy(taxonomy)` | None | Adds a taxonomy, such as `tags`. |
 | `front_matter::<T>()` | A map | The type of the extra front matter fields. |
 | `raw_html(bool)` | `false` | Keeps raw HTML in Markdown. |
 
-## Feed and Highlighting
+## Feed, Taxonomy and Highlighting
 
 | Method | What it does |
 |---|---|
+| `Taxonomy::new(field)` | A taxonomy of a front matter field, at `/<field>/`. A plain name, such as `"tags"`, is the same. |
+| `Taxonomy::path(path)` | The path of the list of terms, such as `/topics/`. It must end in `/`. |
+| `Taxonomy::views(list, term)` | The views of the list of terms and of a term page. The defaults are `russet::taxonomy` and `russet::term`. |
 | `Feed::rss(path)`, `Feed::atom(path)` | A feed at a path that ends in `.xml`. A plain path is an RSS feed. |
 | `Feed::title(text)` | The title. The default is `APP_NAME`. |
 | `Feed::description(text)` | The description. The default is the title. |

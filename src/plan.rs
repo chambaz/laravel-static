@@ -81,6 +81,11 @@ pub enum ExportSource {
     BundleFile { collection: String, slug: String },
     /// The feed of a collection.
     Feed { collection: String },
+    /// The list of terms of a taxonomy, or a page of one term.
+    Taxonomy {
+        collection: String,
+        taxonomy: String,
+    },
     /// A page that a crawl found through a link on the page `from`.
     Crawled { from: String },
 }
@@ -95,6 +100,10 @@ impl fmt::Display for ExportSource {
             Self::CollectionEntry { collection, .. } => write!(f, "markdown:{collection}"),
             Self::BundleFile { collection, .. } => write!(f, "file:{collection}"),
             Self::Feed { collection } => write!(f, "feed:{collection}"),
+            Self::Taxonomy {
+                collection,
+                taxonomy,
+            } => write!(f, "taxonomy:{collection}/{taxonomy}"),
             Self::Crawled { .. } => f.write_str("crawled"),
         }
     }
@@ -189,6 +198,23 @@ impl Plan {
                     collection: name.clone(),
                 };
                 candidates.push((format!("{}/page/1/", index.trim_end_matches('/')), source));
+            }
+            for taxonomy in &collection.taxonomies {
+                let source = || ExportSource::Taxonomy {
+                    collection: name.clone(),
+                    taxonomy: taxonomy.name.clone(),
+                };
+                candidates.push((taxonomy.path.clone(), source()));
+                for term in content.terms(name, &taxonomy.name) {
+                    for page in 1..=collection.page_count(term.count) {
+                        candidates.push((taxonomy.term_path(&term.slug, page), source()));
+                    }
+                    // `/tags/rust/page/1/` redirects to `/tags/rust/`.
+                    if collection.per_page.is_some() {
+                        let first = taxonomy.term_path(&term.slug, 1);
+                        candidates.push((format!("{first}page/1/"), source()));
+                    }
+                }
             }
             for feed in &collection.feeds {
                 let source = ExportSource::Feed {

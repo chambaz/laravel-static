@@ -102,6 +102,36 @@ An entry with `draft = true`, or with a date in the future, is not published. It
 
 With `.paginate(10)`, each listing page has 10 entries. Page 1 is the listing, such as `/blog/`. Page 2 is `/blog/page/2/`, and `/blog/page/1/` redirects to `/blog/`. See [Templates](/docs/templates/#listing-pages) for the variables.
 
+## Taxonomies
+
+A taxonomy groups the entries by the values of a front matter field, such as `tags`. It publishes a list of the terms, and one page for each term:
+
+```rust
+MarkdownCollection::new("blog")
+    .index("/blog/", "blog.index")
+    .paginate(10)
+    .taxonomy("tags")
+```
+
+| Page | Path | View |
+|---|---|---|
+| The list of terms | `/tags/` | `russet::taxonomy` |
+| The entries with a term, newest first | `/tags/rust/` | `russet::term` |
+
+The field must be a list of strings, such as `tags = ["Rust", "Laravel Rust"]`. A file with another value fails the build. Any field can be a taxonomy, so a collection can also have `categories`. Set the path and the views with `Taxonomy`:
+
+```rust
+use russet::Taxonomy;
+
+MarkdownCollection::new("blog")
+    .taxonomy("tags")
+    .taxonomy(Taxonomy::new("categories").path("/topics/").views("blog.topics", "blog.topic"))
+```
+
+The URL of a term is its name in lowercase, with `-` for spaces: `Laravel Rust` is `/tags/laravel-rust/`. Two spellings with the same URL, such as `Rust` and `rust`, fail the build; use one spelling.
+
+Term pages have pages of the size that `.paginate()` sets: page 2 of `rust` is `/tags/rust/page/2/`. Drafts add no terms. See [Templates](/docs/templates/#taxonomy-pages) for the variables.
+
 ## Feeds
 
 `.feed("/rss.xml")` adds an RSS 2.0 feed. `.feed(Feed::atom("/atom.xml"))` adds an Atom feed. Call `.feed()` again for more feeds of the same entries, such as a feed for the site and one for the section.

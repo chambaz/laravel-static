@@ -1,6 +1,6 @@
 //! Typed configuration for the static site.
 use crate::{
-    BuildError, BuildTask, Feed, Highlighting, Metadata, Result, RouteProvider,
+    BuildError, BuildTask, Feed, Highlighting, Metadata, Result, RouteProvider, Taxonomy,
     content::DataType,
     paths::{ensure_relative, valid_slug, validate_url_path},
 };
@@ -295,6 +295,8 @@ pub struct MarkdownCollection {
     /// The number of entries on one listing page. The default is all entries on one page.
     pub per_page: Option<usize>,
     pub feeds: Vec<Feed>,
+    /// The taxonomies, such as `tags`.
+    pub taxonomies: Vec<Taxonomy>,
     /// Whether raw HTML in Markdown is kept. The default is false.
     pub raw_html: bool,
     /// The type of the front matter fields that Russet does not read.
@@ -312,6 +314,7 @@ impl MarkdownCollection {
             index: None,
             per_page: None,
             feeds: Vec::new(),
+            taxonomies: Vec::new(),
             raw_html: false,
             data_type: DataType::of::<Metadata>(),
         }
@@ -382,6 +385,15 @@ impl MarkdownCollection {
     /// an Atom feed, or a feed for the site and one for the section.
     pub fn feed(mut self, feed: impl Into<Feed>) -> Self {
         self.feeds.push(feed.into());
+        self
+    }
+
+    /// Adds a taxonomy: a list of the terms of a front matter field, and a page for each term.
+    /// A name, such as `"tags"`, publishes `/tags/` and `/tags/<term>/` with the default views.
+    /// Use [`Taxonomy`] to set the path and the views. Term pages have pages of the size that
+    /// [`Self::paginate`] sets.
+    pub fn taxonomy(mut self, taxonomy: impl Into<Taxonomy>) -> Self {
+        self.taxonomies.push(taxonomy.into());
         self
     }
 
@@ -456,6 +468,16 @@ impl MarkdownCollection {
                 )));
             }
             _ => {}
+        }
+        let mut taxonomies = std::collections::BTreeSet::new();
+        for taxonomy in &self.taxonomies {
+            taxonomy.validate(name)?;
+            if !taxonomies.insert(&taxonomy.name) {
+                return Err(BuildError::config(format!(
+                    "duplicate taxonomy {} in collection {name}",
+                    taxonomy.name
+                )));
+            }
         }
         for feed in &self.feeds {
             validate_url_path(&feed.path)?;

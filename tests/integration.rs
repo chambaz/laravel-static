@@ -1,7 +1,7 @@
 use laravel::{Application, prelude::*, testing::MakesHttpRequests, view::Html};
 use russet::{
     BuildError, BuildOptions, BuildService, ContentRepository, Feed, Highlighting,
-    MarkdownCollection, RussetConfig, RussetServiceProvider,
+    MarkdownCollection, RussetConfig, RussetServiceProvider, Taxonomy,
 };
 use std::{fs, path::Path};
 fn application(base: &Path, routes: &[&str], blog: bool) -> Application {
@@ -1355,4 +1355,157 @@ async fn export_routes_keeps_an_application_route_at_the_root_of_a_path_collecti
         .find(|t| t.canonical_path == "/docs/")
         .expect("the redirect at /docs/ is exported");
     assert_eq!(docs.redirect.as_deref(), Some("/docs/install/"));
+}
+
+/// A blog with tags, and categories at `/topics/` with their own views.
+fn tagged_blog(base: &Path, per_page: usize) -> Application {
+    write_files(
+        base,
+        &[
+            (
+                "resources/views/topics.html",
+                "{% for term in terms %}<a href=\"{{ term.permalink }}\">{{ term.name }} ({{ term.count }})</a>{% endfor %}",
+            ),
+            (
+                "resources/views/tagged-post.html",
+                "{% for tag in page.terms.tags %}<a href=\"{{ tag.permalink }}\">{{ tag.name }}</a>{% endfor %}",
+            ),
+            (
+                "resources/views/topic.html",
+                "<h1>{{ taxonomy }}: {{ term.name }}</h1>{% for post in posts %}<a href=\"{{ post.permalink }}\">{{ post.title }}</a>{% endfor %}",
+            ),
+        ],
+    );
+    Application::configure()
+        .for_testing(base)
+        .with_env("APP_URL", "https://example.com")
+        .with_providers(|p| {
+            p.add(RussetServiceProvider);
+        })
+        .with_config(move |c, _| {
+            c.section_mut::<RussetConfig>().collection(
+                MarkdownCollection::new("blog")
+                    .template("tagged-post")
+                    .index("/blog/", "russet::collection")
+                    .paginate(per_page)
+                    .taxonomy("tags")
+                    .taxonomy(
+                        Taxonomy::new("categories")
+                            .path("/topics/")
+                            .views("topics", "topic"),
+                    ),
+            );
+        })
+        .create()
+}
+
+#[tokio::test]
+async fn taxonomies_publish_a_list_of_terms_and_a_page_for_each_term() {
+    let t = tempfile::tempdir().unwrap();
+    write_post(
+        t.path(),
+        "one.md",
+        "title: One\ndate: 2020-01-01\ntags: [Rust, Laravel Rust]\ncategories: [Notes]",
+    );
+    write_post(
+        t.path(),
+        "two.md",
+        "title: Two\ndate: 2020-01-02\ntags: [Rust, Café]",
+    );
+    write_post(
+        t.path(),
+        "draft.md",
+        "title: Draft\ndate: 2020-01-03\ndraft: true\ntags: [Secret]",
+    );
+    let app = tagged_blog(t.path(), 1);
+
+    // The server serves the same pages.
+    let tags = app.get("/tags/").await.assert_ok().text();
+    assert!(
+        tags.contains("Laravel Rust") && tags.contains("Rust"),
+        "{tags}"
+    );
+    assert!(!tags.contains("Secret"), "{tags}");
+    let rust = app.get("/tags/rust/").await.assert_ok().text();
+    assert!(rust.contains("Two") && !rust.contains(">One<"), "{rust}");
+    let topics = app.get("/topics/").await.assert_ok().text();
+    assert!(
+        topics.contains(r#"<a href="/topics/notes/">Notes (1)</a>"#),
+        "{topics}"
+    );
+    let notes = app.get("/topics/notes/").await.assert_ok().text();
+    assert!(notes.contains("<h1>categories: Notes</h1>"), "{notes}");
+    app.get("/tags/secret/").await.assert_status(404);
+    let one = app.get("/blog/one/").await.assert_ok().text();
+    assert!(
+        one.contains(
+            r#"<a href="/tags/rust/">Rust</a><a href="/tags/laravel-rust/">Laravel Rust</a>"#
+        ),
+        "{one}"
+    );
+    app.get("/tags/missing/").await.assert_status(404);
+
+    let report = BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    assert!(report.broken_links.is_empty(), "{:?}", report.broken_links);
+    let pages: Vec<_> = report
+        .targets
+        .iter()
+        .filter(|t| t.source.to_string().starts_with("taxonomy"))
+        .map(|t| (t.canonical_path.as_str(), t.redirect.as_deref()))
+        .collect();
+    assert_eq!(
+        pages,
+        [
+            ("/tags/", None),
+            ("/tags/caf%C3%A9/", None),
+            ("/tags/caf%C3%A9/page/1/", Some("/tags/caf%C3%A9/")),
+            ("/tags/laravel-rust/", None),
+            ("/tags/laravel-rust/page/1/", Some("/tags/laravel-rust/")),
+            ("/tags/rust/", None),
+            ("/tags/rust/page/1/", Some("/tags/rust/")),
+            ("/tags/rust/page/2/", None),
+            ("/topics/", None),
+            ("/topics/notes/", None),
+            ("/topics/notes/page/1/", Some("/topics/notes/")),
+        ]
+    );
+    assert!(read(t.path(), "_site/tags/rust/page/2/index.html").contains("One"));
+    assert!(read(t.path(), "_site/tags/café/index.html").contains("Two"));
+    assert!(read(t.path(), "_site/sitemap.xml").contains("https://example.com/tags/rust/"));
+}
+
+#[tokio::test]
+async fn a_taxonomy_field_that_is_not_a_list_of_strings_fails_the_build() {
+    let t = tempfile::tempdir().unwrap();
+    write_post(t.path(), "one.md", "title: One\ncategories: Notes");
+    let error = BuildService
+        .check(&tagged_blog(t.path(), 10), &BuildOptions::default())
+        .await
+        .unwrap_err();
+    let message = error.to_string();
+    assert!(
+        message.contains("one.md") && message.contains("categories"),
+        "{message}"
+    );
+}
+
+#[tokio::test]
+async fn two_spellings_of_one_term_fail_the_build() {
+    let t = tempfile::tempdir().unwrap();
+    write_post(t.path(), "one.md", "title: One\ntags: [Rust]");
+    write_post(t.path(), "two.md", "title: Two\ntags: [rust]");
+    let error = BuildService
+        .check(&tagged_blog(t.path(), 10), &BuildOptions::default())
+        .await
+        .unwrap_err();
+    let message = error.to_string();
+    assert!(
+        message.contains("\"Rust\"")
+            && message.contains("\"rust\"")
+            && message.contains("/tags/rust/"),
+        "{message}"
+    );
 }

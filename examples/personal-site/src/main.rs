@@ -1,5 +1,5 @@
 use laravel::{Application, prelude::*, view::View};
-use russet::{MarkdownCollection, RussetConfig, RussetServiceProvider};
+use russet::{MarkdownCollection, RussetConfig, RussetServiceProvider, Taxonomy};
 fn main() -> std::process::ExitCode {
     Application::configure()
         .with_providers(|p| {
@@ -14,6 +14,7 @@ fn main() -> std::process::ExitCode {
                     MarkdownCollection::new("blog")
                         .template("post")
                         .index("/blog/", "blog")
+                        .taxonomy(Taxonomy::new("tags").views("tags", "tag"))
                         .feed("/rss.xml"),
                 );
         })

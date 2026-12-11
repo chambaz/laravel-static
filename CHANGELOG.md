@@ -14,6 +14,7 @@
 - Heading ids, `page.toc`, `page.word_count` and `page.reading_time`.
 - Syntax highlighting with `RussetConfig::syntax_highlighting`.
 - Pagination with `MarkdownCollection::paginate`.
+- Taxonomies with `MarkdownCollection::taxonomy`: a list of the terms of a front matter field, such as `/tags/`, and a page for each term, such as `/tags/rust/`, with pagination. `ContentRepository::terms` and `term_entries` query them.
 - Atom feeds, feed titles and descriptions, and the full content in feed items. Feeds are routes, so they also work without a build.
 - The template filter `markdown`.
 - `RussetConfig::smart_punctuation`.

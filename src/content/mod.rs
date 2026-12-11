@@ -14,12 +14,13 @@ pub use front_matter::Metadata;
 use crate::{
     BuildError, MarkdownCollection, Result, RussetConfig,
     paths::{output_path, valid_slug},
+    taxonomy::{Term, TermLink, spellings},
 };
 use jiff::{ZonedDateTime, civil::Date};
 use laravel::str::Str;
 use serde::Serialize;
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
     sync::Arc,
@@ -60,6 +61,9 @@ pub struct ContentEntry {
     /// The files next to `index.md` in a page bundle, such as images.
     #[serde(skip_serializing)]
     pub(crate) assets: Vec<PathBuf>,
+    /// The terms of each taxonomy of the collection, by taxonomy name, with the URLs of their
+    /// pages. Views read them as `page.terms`, such as `page.terms.tags`.
+    pub terms: BTreeMap<String, Vec<TermLink>>,
 }
 
 impl ContentEntry {
@@ -87,6 +91,8 @@ impl ContentEntry {
 pub struct ContentRepository {
     entries: Arc<Vec<ContentEntry>>,
     names: Arc<BTreeSet<String>>,
+    /// The terms of each taxonomy, by collection and taxonomy name, sorted by name.
+    terms: Arc<BTreeMap<(String, String), Vec<Term>>>,
 }
 
 impl ContentRepository {
@@ -134,9 +140,11 @@ impl ContentRepository {
                 .then_with(|| a.collection.cmp(&b.collection))
                 .then_with(|| a.slug.cmp(&b.slug))
         });
+        let terms = collect_terms(config, &entries)?;
         Ok(Self {
             entries: entries.into(),
             names: Arc::new(config.collections.iter().map(|c| c.name.clone()).collect()),
+            terms: Arc::new(terms),
         })
     }
 
@@ -164,6 +172,28 @@ impl ContentRepository {
         self.entries(collection)
             .into_iter()
             .filter(|e| e.tags.iter().any(|t| t == tag))
+            .collect()
+    }
+
+    /// The terms of a taxonomy of a collection, sorted by name. Terms come only from entries
+    /// in the build, so a draft adds no term.
+    pub fn terms(&self, collection: &str, taxonomy: &str) -> &[Term] {
+        self.terms
+            .get(&(collection.to_owned(), taxonomy.to_owned()))
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// The entries of a collection with the term whose URL segment is `slug`, such as
+    /// `laravel-rust`, newest first.
+    pub fn term_entries(&self, collection: &str, taxonomy: &str, slug: &str) -> Vec<&ContentEntry> {
+        self.entries(collection)
+            .into_iter()
+            .filter(|entry| {
+                entry
+                    .terms
+                    .get(taxonomy)
+                    .is_some_and(|terms| terms.iter().any(|term| term.slug == slug))
+            })
             .collect()
     }
 
@@ -229,6 +259,18 @@ fn read_entry(
         return Err(BuildError::content(path, format!("invalid slug {slug:?}")));
     }
     let (permalink, _) = output_path(&collection.entry_path(&slug))?;
+    let terms = collection
+        .taxonomies
+        .iter()
+        .map(|taxonomy| {
+            let names = entry_terms(&taxonomy.name, &matter.tags, &matter.data)
+                .map_err(|e| BuildError::content(path, e))?;
+            let links = taxonomy
+                .links(&names)
+                .map_err(|e| BuildError::content(path, e))?;
+            Ok((taxonomy.name.clone(), links))
+        })
+        .collect::<Result<_>>()?;
     let data =
         (collection.data_type.parse)(matter.data).map_err(|e| BuildError::content(path, e))?;
     let assets = if bundle { bundle_assets(path)? } else { vec![] };
@@ -260,7 +302,68 @@ fn read_entry(
         markdown: body.to_owned(),
         source_path: path.to_owned(),
         assets,
+        terms,
     })
+}
+
+/// The terms of the taxonomy `name` in the front matter of an entry: the tags for `tags`, or the
+/// field `name` of the data, which must be a list of strings. A missing field has no terms.
+fn entry_terms(
+    name: &str,
+    tags: &[String],
+    data: &serde_json::Map<String, serde_json::Value>,
+) -> std::result::Result<Vec<String>, String> {
+    use serde_json::Value;
+    if name == "tags" {
+        return Ok(tags.to_vec());
+    }
+    let invalid = || format!("the taxonomy field {name} must be a list of strings");
+    match data.get(name) {
+        None | Some(Value::Null) => Ok(vec![]),
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|item| item.as_str().map(str::to_owned).ok_or_else(invalid))
+            .collect(),
+        Some(_) => Err(invalid()),
+    }
+}
+
+/// The terms of every taxonomy, from the entries in the build, sorted by name.
+///
+/// Two spellings of a term with the same URL segment in different files, such as `Rust` and
+/// `rust`, fail with the file of the second spelling.
+fn collect_terms(
+    config: &RussetConfig,
+    entries: &[ContentEntry],
+) -> Result<BTreeMap<(String, String), Vec<Term>>> {
+    let mut all = BTreeMap::new();
+    for collection in &config.collections {
+        for taxonomy in &collection.taxonomies {
+            let mut terms: BTreeMap<&str, Term> = BTreeMap::new();
+            let tagged = entries.iter().filter(|e| e.collection == collection.name);
+            for entry in tagged {
+                for link in entry.terms.get(&taxonomy.name).into_iter().flatten() {
+                    let term = terms.entry(&link.slug).or_insert_with(|| Term {
+                        name: link.name.clone(),
+                        slug: link.slug.clone(),
+                        permalink: link.permalink.clone(),
+                        count: 0,
+                    });
+                    if term.name != link.name {
+                        let error = spellings(taxonomy, &term.name, &link.name, &term.permalink);
+                        return Err(BuildError::content(&entry.source_path, error));
+                    }
+                    term.count += 1;
+                }
+            }
+            let mut terms: Vec<Term> = terms.into_values().collect();
+            terms.sort_by(|a, b| {
+                (a.name.to_lowercase(), &a.name).cmp(&(b.name.to_lowercase(), &b.name))
+            });
+            all.insert((collection.name.clone(), taxonomy.name.clone()), terms);
+        }
+    }
+    Ok(all)
 }
 
 /// Returns the files next to the `index.md` of a page bundle, except Markdown and hidden files.
@@ -506,6 +609,42 @@ mod tests {
         config.collections[0] = MarkdownCollection::new("docs").permalink("/docs/{path}/");
         let repo = ContentRepository::discover(temp.path(), &config, false).unwrap();
         assert_eq!(repo.find("docs", "").unwrap().permalink, "/docs/");
+    }
+
+    #[test]
+    fn terms_are_sorted_by_name_and_count_each_entry_once() {
+        let (temp, mut config) = site(&[
+            (
+                "content/blog/a.md",
+                "---\ntitle: A\ndate: 2020-01-01\ntags: [rust, Rust Tips, rust]\n---\n",
+            ),
+            (
+                "content/blog/b.md",
+                "---\ntitle: B\ndate: 2020-01-02\ntags: [axum, rust]\n---\n",
+            ),
+        ]);
+        config.collections[0] = MarkdownCollection::new("blog").taxonomy("tags");
+        let repo = ContentRepository::discover(temp.path(), &config, false).unwrap();
+        let terms: Vec<_> = repo
+            .terms("blog", "tags")
+            .iter()
+            .map(|term| (term.name.as_str(), term.permalink.as_str(), term.count))
+            .collect();
+        assert_eq!(
+            terms,
+            [
+                ("axum", "/tags/axum/", 1),
+                ("rust", "/tags/rust/", 2),
+                ("Rust Tips", "/tags/rust-tips/", 1),
+            ]
+        );
+        let rust: Vec<_> = repo
+            .term_entries("blog", "tags", "rust")
+            .iter()
+            .map(|entry| entry.slug.as_str())
+            .collect();
+        assert_eq!(rust, ["b", "a"]);
+        assert!(repo.terms("blog", "categories").is_empty());
     }
 
     #[test]

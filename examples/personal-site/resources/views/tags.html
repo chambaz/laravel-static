@@ -1,0 +1,1 @@
+{% extends "base" %}{% block title %}Tags{% endblock %}{% block content %}<p class="kicker">TAXONOMY</p><h1>Tags</h1><ul>{% for term in terms %}<li><a href="{{ term.permalink }}">{{ term.name }}</a> ({{ term.count }})</li>{% endfor %}</ul>{% endblock %}

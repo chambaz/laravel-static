@@ -1,7 +1,7 @@
 //! The service provider: configuration defaults, services, views and collection routes.
 use crate::{
     BuildService, ContentEntry, ContentRepository, Feed, MarkdownCollection, RussetConfig,
-    content::Markdown, dev, paths::ensure_relative, site::SiteUrl,
+    Taxonomy, content::Markdown, dev, paths::ensure_relative, site::SiteUrl,
 };
 use axum::http::header;
 use laravel::{
@@ -225,6 +225,9 @@ fn register_collection(
             );
         }
     }
+    for taxonomy in collection.taxonomies.clone() {
+        register_taxonomy(route, Arc::clone(&collection), Arc::new(taxonomy));
+    }
     for feed in collection.feeds.clone() {
         let feed = Arc::new(feed);
         let collection = Arc::clone(&collection);
@@ -234,6 +237,50 @@ fn register_collection(
                 let collection = Arc::clone(&collection);
                 let feed = Arc::clone(&feed);
                 async move { feed_response(&feed, &collection, &repository) }
+            },
+        );
+    }
+}
+
+/// Registers the list of terms of a taxonomy, and the pages of each term.
+fn register_taxonomy(
+    route: &mut laravel::routing::Router,
+    collection: Arc<MarkdownCollection>,
+    taxonomy: Arc<Taxonomy>,
+) {
+    let (list, list_taxonomy) = (Arc::clone(&collection), Arc::clone(&taxonomy));
+    route.get(
+        &taxonomy.path,
+        move |repository: Inject<ContentRepository>| {
+            let (collection, taxonomy) = (Arc::clone(&list), Arc::clone(&list_taxonomy));
+            async move { taxonomy_list(&collection, &taxonomy, &repository) }
+        },
+    );
+    let (term, term_taxonomy) = (Arc::clone(&collection), Arc::clone(&taxonomy));
+    route.get(
+        &format!("{}{{term}}", taxonomy.path),
+        move |Params(slug): Params<String>, repository: Inject<ContentRepository>| {
+            let (collection, taxonomy) = (Arc::clone(&term), Arc::clone(&term_taxonomy));
+            async move { term_page(&collection, &taxonomy, &repository, &slug, 1) }
+        },
+    );
+    if collection.per_page.is_some() {
+        route.get(
+            &format!("{}{{term}}/page/{{page}}", taxonomy.path),
+            move |Params((slug, page)): Params<(String, usize)>,
+                  repository: Inject<ContentRepository>| {
+                let (collection, taxonomy) = (Arc::clone(&collection), Arc::clone(&taxonomy));
+                async move {
+                    // Page 1 is the term page itself.
+                    match page {
+                        1 => {
+                            let path = taxonomy.term_path(&slug, 1);
+                            Ok(Redirect::to(path).permanent().into_response())
+                        }
+                        page => term_page(&collection, &taxonomy, &repository, &slug, page)
+                            .map(IntoResponse::into_response),
+                    }
+                }
             },
         );
     }
@@ -304,38 +351,96 @@ struct Pagination {
     next: Option<String>,
 }
 
+/// Page `page` of `entries`, in pages of `per_page`, and its position. `page_path` returns the
+/// URL path of a page. A page after the last is not found.
+fn listing(
+    entries: Vec<&ContentEntry>,
+    per_page: Option<usize>,
+    page: usize,
+    page_path: impl Fn(usize) -> String,
+) -> laravel::Result<(Vec<&ContentEntry>, Pagination)> {
+    let pages = per_page.map_or(1, |per_page| entries.len().div_ceil(per_page).max(1));
+    if page == 0 || page > pages {
+        return Err(laravel::abort(404));
+    }
+    let pagination = Pagination {
+        page,
+        pages,
+        per_page,
+        total: entries.len(),
+        previous: (page > 1).then(|| page_path(page - 1)),
+        next: (page < pages).then(|| page_path(page + 1)),
+    };
+    let posts = match per_page {
+        Some(per_page) => entries
+            .into_iter()
+            .skip((page - 1) * per_page)
+            .take(per_page)
+            .collect(),
+        None => entries,
+    };
+    Ok((posts, pagination))
+}
+
 fn index(
     collection: &MarkdownCollection,
     repository: &ContentRepository,
     template: &str,
     page: usize,
 ) -> laravel::Result<View> {
+    let page_path = |page| collection.page_path(page).unwrap_or_default();
     let entries = repository.entries(&collection.name);
-    let pages = collection.page_count(entries.len());
-    if page > pages {
-        return Err(laravel::abort(404));
-    }
-    let posts: Vec<_> = match collection.per_page {
-        Some(per_page) => entries
-            .iter()
-            .skip((page - 1) * per_page)
-            .take(per_page)
-            .collect(),
-        None => entries.iter().collect(),
-    };
-    let pagination = Pagination {
-        page,
-        pages,
-        per_page: collection.per_page,
-        total: entries.len(),
-        previous: (page > 1).then(|| collection.page_path(page - 1)).flatten(),
-        next: (page < pages)
-            .then(|| collection.page_path(page + 1))
-            .flatten(),
-    };
+    let (posts, pagination) = listing(entries, collection.per_page, page, page_path)?;
     Ok(view(
         template,
         data! { posts, pagination, collection => &collection.name, site => site_data() },
+    ))
+}
+
+/// The list of the terms of a taxonomy.
+fn taxonomy_list(
+    collection: &MarkdownCollection,
+    taxonomy: &Taxonomy,
+    repository: &ContentRepository,
+) -> View {
+    let terms = repository.terms(&collection.name, &taxonomy.name);
+    view(
+        &taxonomy.list_view,
+        data! {
+            terms,
+            taxonomy => &taxonomy.name,
+            collection => &collection.name,
+            site => site_data(),
+        },
+    )
+}
+
+/// Page `page` of the entries with the term whose URL segment is `slug`.
+fn term_page(
+    collection: &MarkdownCollection,
+    taxonomy: &Taxonomy,
+    repository: &ContentRepository,
+    slug: &str,
+    page: usize,
+) -> laravel::Result<View> {
+    let term = repository
+        .terms(&collection.name, &taxonomy.name)
+        .iter()
+        .find(|term| term.slug == slug)
+        .ok_or_else(|| laravel::abort(404))?;
+    let entries = repository.term_entries(&collection.name, &taxonomy.name, slug);
+    let page_path = |page| taxonomy.term_path(slug, page);
+    let (posts, pagination) = listing(entries, collection.per_page, page, page_path)?;
+    Ok(view(
+        &taxonomy.term_view,
+        data! {
+            term,
+            posts,
+            pagination,
+            taxonomy => &taxonomy.name,
+            collection => &collection.name,
+            site => site_data(),
+        },
     ))
 }
 

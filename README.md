@@ -45,7 +45,7 @@ Upload `_site/` to any static host. Read the [installation guide](https://russet
 ## Features
 
 - [Route export](https://russet.up.railway.app/docs/routes/): routes, redirects and files, with route providers for pages with parameters, and opt-in crawling.
-- [Markdown collections](https://russet.up.railway.app/docs/collections/): typed front matter, page bundles, pagination, and RSS and Atom feeds.
+- [Markdown collections](https://russet.up.railway.app/docs/collections/): typed front matter, page bundles, pagination, taxonomies such as tags, and RSS and Atom feeds.
 - [Markdown](https://russet.up.railway.app/docs/markdown/): syntax highlighting, heading anchors, GitHub alerts and safe defaults.
 - [Links](https://russet.up.railway.app/docs/links/): deployment prefixes, trailing slashes, and a check of every link and anchor.
 - [Development](https://russet.up.railway.app/docs/development/): content reload, live reload and drafts in the application server.

@@ -28,6 +28,7 @@ jobs:
           cargo run -- russet:build
           test -f _site/index.html
           test -f _site/blog/hello-world/index.html
+          test -f _site/tags/rust/index.html
           test -f _site/sitemap.xml
   website:
     runs-on: ubuntu-latest

@@ -11,7 +11,7 @@ The view of an entry is the `template` of the collection, or the `template` fiel
 
 | Variable | Value |
 |---|---|
-| `page` | The entry: `slug`, `title`, `description`, `permalink`, `date`, `updated`, `draft`, `tags`, `data`, `toc`, `word_count` and `reading_time`. |
+| `page` | The entry: `slug`, `title`, `description`, `permalink`, `date`, `updated`, `draft`, `tags`, `terms`, `data`, `toc`, `word_count` and `reading_time`. |
 | `content` | The HTML of the body. |
 | `collection` | The name of the collection. |
 | `site` | `url`, the origin of `APP_URL`, and `name`, from `APP_NAME`. |
@@ -42,9 +42,36 @@ The view of a listing receives `posts`, the entries of the page, and `pagination
 
 `pagination` has `page`, `pages`, `per_page`, `total`, and the paths `previous` and `next`.
 
+## Taxonomy pages
+
+The view of the list of terms receives `terms`, `taxonomy`, `collection` and `site`. Each term has `name`, `slug`, `permalink` and `count`, the number of entries with the term:
+
+```html title="resources/views/blog/topics.html"
+{% for term in terms %}
+  <a href="{{ term.permalink }}">{{ term.name }}</a> ({{ term.count }})
+{% endfor %}
+```
+
+Each entry has its terms in `page.terms`, by taxonomy, with the same `name`, `slug` and `permalink`. Link the tags of a post to their pages:
+
+```html
+{% for tag in page.terms.tags %}
+  <a href="{{ tag.permalink }}">{{ tag.name }}</a>
+{% endfor %}
+```
+
+The view of a term page receives `term`, `posts`, `pagination`, `taxonomy`, `collection` and `site`, as a listing page does:
+
+```html title="resources/views/blog/topic.html"
+<h1>{{ term.name }}</h1>
+{% for post in posts %}
+  <a href="{{ post.permalink }}">{{ post.title }}</a>
+{% endfor %}
+```
+
 ## Default views
 
-Without your own views, the collection uses `russet::post` and `russet::collection`. These are plain pages without styles. To change one, add your own view at `resources/views/vendor/russet/post.html`, or set `.template()` and `.index()` to your own views.
+Without your own views, the collection uses `russet::post` and `russet::collection`, and a taxonomy uses `russet::taxonomy` and `russet::term`. These are plain pages without styles. To change one, add your own view at `resources/views/vendor/russet/post.html`, or set `.template()` and `.index()` to your own views.
 
 ## Variables in a view
 
@@ -73,6 +100,8 @@ pub async fn home(content: Inject<ContentRepository>) -> View {
 | `entries(collection)` | The entries of a collection, newest first. |
 | `find(collection, slug)` | One entry. |
 | `tagged(collection, tag)` | The entries with a tag, newest first. |
+| `terms(collection, taxonomy)` | The terms of a taxonomy, sorted by name, such as for a tag cloud. |
+| `term_entries(collection, taxonomy, slug)` | The entries with a term, newest first. |
 | `all()` | The entries of all collections. |
 | `collections()` | The names of the collections. |
 

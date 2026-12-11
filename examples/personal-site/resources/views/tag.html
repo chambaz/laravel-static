@@ -1,0 +1,1 @@
+{% extends "base" %}{% block title %}{{ term.name }}{% endblock %}{% block content %}<p class="kicker">TAG</p><h1>{{ term.name }}</h1>{% for post in posts %}<article class="entry"><time>{{ post.date }}</time><h2><a href="{{ post.permalink }}">{{ post.title }}</a></h2><p>{{ post.description }}</p></article>{% endfor %}<a href="/tags/">← All tags</a>{% endblock %}
