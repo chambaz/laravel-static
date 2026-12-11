@@ -63,7 +63,7 @@ Deploy only the contents of `_site/` to any static host with directory indexes. 
 
 ## Behavior and configuration
 
-- Only the paths that you configure are exported. Each path is requested with `GET` and must return status 200.
+- Only the paths that you configure are exported. With `export_routes(true)`, every `GET` route and redirect route without parameters is exported too, so you declare it once. Each path is requested with `GET` and must return status 200.
 - Clean URLs: `/about` exports to `about/index.html`. A path with a file extension, such as `/robots.txt` or `/feed.json`, exports to that file with any content type.
 - A route that redirects exports a redirect page. `/404.html` can return status 404.
 - `APP_URL` supplies the origin and an optional deployment prefix, such as `https://example.com/docs`.

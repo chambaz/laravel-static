@@ -49,6 +49,9 @@ pub struct StaticSiteConfig {
     pub sitemap: bool,
     /// Whether to export the pages that exported pages link to. The default is false.
     pub crawl: bool,
+    /// Whether to export every `GET` route and redirect route of the application that has no
+    /// parameters. The default is false.
+    pub export_routes: bool,
     /// The syntax highlighting of code blocks in Markdown. The default is none.
     pub highlighting: Option<Highlighting>,
     /// Whether Markdown writes typographic quotes, dashes and ellipses. The default is false.
@@ -78,6 +81,7 @@ impl Default for StaticSiteConfig {
             collections: vec![],
             sitemap: true,
             crawl: false,
+            export_routes: false,
             highlighting: None,
             smart_punctuation: false,
             serve_drafts: false,
@@ -129,6 +133,17 @@ impl StaticSiteConfig {
 
     pub fn collection(&mut self, collection: MarkdownCollection) -> &mut Self {
         self.collections.push(collection);
+        self
+    }
+
+    /// Exports every `GET` route and every redirect route of the application that has no
+    /// parameters, such as `route.get("/about", ..)` and `route.permanent_redirect("/old", "/new")`.
+    ///
+    /// Routes with parameters still need [`route`](Self::route), [`routes_from`](Self::routes_from)
+    /// or a [`RouteProvider`]. Routes below `/_`, which are internal to Laravel, are left out.
+    /// Enable this only if every such route is public.
+    pub fn export_routes(&mut self, enabled: bool) -> &mut Self {
+        self.export_routes = enabled;
         self
     }
 

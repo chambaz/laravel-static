@@ -62,6 +62,8 @@ impl ExportTarget {
 pub enum ExportSource {
     /// A path from `route` or `routes_from`.
     Route,
+    /// A route of the application, found with `export_routes`.
+    Registered,
     /// A path from a [`RouteProvider`].
     Programmatic,
     /// The listing page of a collection.
@@ -81,6 +83,7 @@ impl fmt::Display for ExportSource {
         match self {
             Self::Route => f.write_str("route"),
             Self::Programmatic => f.write_str("programmatic"),
+            Self::Registered => f.write_str("registered"),
             Self::CollectionIndex { collection } => write!(f, "collection:{collection}"),
             Self::CollectionEntry { collection, .. } => write!(f, "markdown:{collection}"),
             Self::BundleFile { collection, .. } => write!(f, "file:{collection}"),
@@ -205,6 +208,19 @@ impl Plan {
             }
         }
 
+        // Registered routes that the configuration, providers and collections do not list.
+        if config.export_routes {
+            let listed: HashSet<String> = candidates
+                .iter()
+                .filter_map(|(path, _)| output_path(path).ok().map(|(published, _)| published))
+                .collect();
+            for path in registered_routes(app) {
+                if output_path(&path).is_ok_and(|(published, _)| !listed.contains(&published)) {
+                    candidates.push((path, ExportSource::Registered));
+                }
+            }
+        }
+
         let mut outputs = OutputPaths::default();
         let mut targets = Vec::with_capacity(candidates.len());
         for (path, source) in candidates {
@@ -228,6 +244,25 @@ impl Plan {
             outputs,
         })
     }
+}
+
+/// The routes of the application that a build can export without more information: `GET`
+/// routes and redirect routes, with no parameters and no domain. Routes below `/_`, such as
+/// `/_workflow/resume`, are internal to Laravel and are left out.
+fn registered_routes(app: &Application) -> Vec<String> {
+    app.routes()
+        .iter()
+        .filter(|route| {
+            let get = route.methods.iter().any(|method| method == "GET");
+            let redirect = route.methods.iter().any(|method| method == "ANY")
+                && route.handler.starts_with("redirect ");
+            (get || redirect)
+                && route.domain.is_none()
+                && !route.uri.contains('{')
+                && !route.uri.starts_with("/_")
+        })
+        .map(|route| route.uri.clone())
+        .collect()
 }
 
 fn discover_assets(

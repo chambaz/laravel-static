@@ -1052,3 +1052,70 @@ async fn a_build_can_fail_on_broken_links_without_changing_the_output() {
     assert!(t.path().join("_site/team/index.html").exists());
     assert!(!t.path().join("_site/about").exists());
 }
+
+#[tokio::test]
+async fn export_routes_publishes_every_route_without_parameters() {
+    let t = tempfile::tempdir().unwrap();
+    let app = site(t.path(), "https://example.com", |c| {
+        c.export_routes(true).route("/about");
+    });
+    let report = BuildService
+        .check(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    let pages: Vec<_> = report
+        .targets
+        .iter()
+        .map(|t| (t.canonical_path.as_str(), t.source.to_string()))
+        .collect();
+    assert_eq!(
+        pages,
+        [
+            ("/", "registered".to_owned()),
+            ("/about/", "route".to_owned()),
+            ("/feed.json", "registered".to_owned()),
+            ("/lonely/", "registered".to_owned()),
+            ("/old/", "registered".to_owned()),
+            ("/robots.txt", "registered".to_owned()),
+            ("/team/", "registered".to_owned()),
+        ]
+    );
+    let old = report
+        .targets
+        .iter()
+        .find(|t| t.canonical_path == "/old/")
+        .unwrap();
+    assert_eq!(old.redirect.as_deref(), Some("/about/"));
+}
+
+#[tokio::test]
+async fn export_routes_does_not_repeat_collection_pages() {
+    let t = tempfile::tempdir().unwrap();
+    write_post(t.path(), "one.md", "title: One");
+    let app = Application::configure()
+        .for_testing(t.path())
+        .with_env("APP_URL", "https://example.com")
+        .with_providers(|p| {
+            p.add(StaticSiteServiceProvider);
+        })
+        .with_config(|c, _| {
+            c.section_mut::<StaticSiteConfig>()
+                .export_routes(true)
+                .collection(
+                    MarkdownCollection::new("blog")
+                        .index("/blog/", "static::collection")
+                        .feed("/blog/rss.xml"),
+                );
+        })
+        .create();
+    let report = BuildService
+        .check(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    let pages: Vec<_> = report
+        .targets
+        .iter()
+        .map(|t| t.canonical_path.as_str())
+        .collect();
+    assert_eq!(pages, ["/blog/", "/blog/one/", "/blog/rss.xml"]);
+}
