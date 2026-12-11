@@ -53,6 +53,9 @@ pub struct StaticSiteConfig {
     pub highlighting: Option<Highlighting>,
     /// Whether Markdown writes typographic quotes, dashes and ellipses. The default is false.
     pub smart_punctuation: bool,
+    /// Whether `site:build` fails if a page links to a path that is not in the output. The
+    /// default is false: the build reports such links. `site:check` always fails on them.
+    pub fail_on_broken_links: bool,
     /// Whether the server shows drafts and future-dated entries. The default is the value of
     /// `SITE_DRAFTS`, or false. A build includes drafts only with `--drafts`.
     pub serve_drafts: bool,
@@ -78,6 +81,7 @@ impl Default for StaticSiteConfig {
             highlighting: None,
             smart_punctuation: false,
             serve_drafts: false,
+            fail_on_broken_links: false,
             timeout: Duration::from_secs(30),
             max_body: 16 * 1024 * 1024,
             providers: vec![],
@@ -147,6 +151,12 @@ impl StaticSiteConfig {
     /// becomes `–`, and `...` becomes `…`.
     pub fn smart_punctuation(&mut self, enabled: bool) -> &mut Self {
         self.smart_punctuation = enabled;
+        self
+    }
+
+    /// Makes `site:build` fail, without a change to the output, if a page has a broken link.
+    pub fn fail_on_broken_links(&mut self, enabled: bool) -> &mut Self {
+        self.fail_on_broken_links = enabled;
         self
     }
 

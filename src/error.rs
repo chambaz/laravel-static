@@ -52,6 +52,9 @@ pub enum BuildError {
     /// The output directory has content that Laravel Static did not generate.
     #[error("refusing to replace unmanaged output directory {}", .0.display())]
     UnmanagedOutput(PathBuf),
+    /// Pages link to paths that are not in the output, and the configuration does not allow it.
+    #[error("{} broken links, such as {} on {}", .0.len(), .0[0].path, .0[0].linked_from)]
+    BrokenLinks(Vec<crate::BrokenLink>),
     /// A registered build task failed.
     #[error("build task {name} failed: {error}")]
     Task {

@@ -14,6 +14,9 @@ const FEED_ENTRIES: usize = 20;
 
 /// A feed of the newest entries of a collection.
 ///
+/// The `id` of an Atom feed is its own URL, so a feed reader keeps its entries when the listing
+/// page moves.
+///
 /// Each item has the title, the description and the full content of an entry. Entries without a
 /// date are left out.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -194,7 +197,7 @@ fn atom_header(xml: &mut String, feed: &FeedInfo<'_>, updated: NaiveDate) {
         feed.description,
         feed.home,
         feed.url,
-        feed.home,
+        feed.url,
         timestamp(updated),
         feed.title
     );
@@ -407,7 +410,7 @@ mod tests {
         for expected in [
             r#"<feed xmlns="http://www.w3.org/2005/Atom"><title>App</title><subtitle>Notes</subtitle>"#,
             r#"<link href="https://example.com/docs/blog/atom.xml" rel="self" type="application/atom+xml"/>"#,
-            "<id>https://example.com/docs/blog/</id><updated>2021-02-03T00:00:00Z</updated>",
+            "<id>https://example.com/docs/blog/atom.xml</id><updated>2021-02-03T00:00:00Z</updated>",
             "<author><name>App</name></author>",
             "<published>2020-01-01T00:00:00Z</published><updated>2020-06-01T00:00:00Z</updated><summary>",
             r#"<content type="html">"#,

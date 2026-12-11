@@ -1,6 +1,6 @@
 //! The `site:*` console commands.
 use crate::{
-    BuildError, BuildOptions, BuildReport, BuildService, StaticSiteConfig, publish::MANIFEST,
+    BrokenLink, BuildError, BuildOptions, BuildService, StaticSiteConfig, publish::MANIFEST,
     site::SiteUrl,
 };
 use laravel::{
@@ -14,8 +14,8 @@ fn framework_error(error: BuildError) -> laravel::Error {
     laravel::Error::msg(error.to_string())
 }
 
-fn report_broken_links(console: &mut Console, report: &BuildReport) {
-    for link in &report.broken_links {
+fn report_broken_links(console: &mut Console, links: &[BrokenLink]) {
+    for link in links {
         console.warn(format!(
             "Broken link: {} links to {}, which is not in the output",
             link.linked_from, link.path
@@ -32,11 +32,18 @@ pub async fn build(
 ) -> laravel::Result<()> {
     console.info("Building static site...");
     let options = BuildOptions::default().with_drafts(drafts);
-    let report = BuildService
-        .build(app, &options)
-        .await
-        .map_err(framework_error)?;
-    report_broken_links(console, &report);
+    let report = match BuildService.build(app, &options).await {
+        Ok(report) => report,
+        Err(BuildError::BrokenLinks(links)) => {
+            report_broken_links(console, &links);
+            return Err(laravel::Error::msg(format!(
+                "{} broken links. The previous output has not been changed",
+                links.len()
+            )));
+        }
+        Err(error) => return Err(framework_error(error)),
+    };
+    report_broken_links(console, &report.broken_links);
     let site = SiteUrl::parse(&app.config().app.url).map_err(framework_error)?;
     if site.is_local() {
         console.warn(format!(
@@ -83,7 +90,7 @@ pub async fn list(
     Ok(())
 }
 
-/// Render every page and validate the site without a change to the output.
+/// Render every page and validate the site without a change to the output. Fails on broken links.
 #[command("site:check")]
 pub async fn check(
     app: &Application,
@@ -95,7 +102,13 @@ pub async fn check(
         .check(app, &options)
         .await
         .map_err(framework_error)?;
-    report_broken_links(console, &report);
+    report_broken_links(console, &report.broken_links);
+    if !report.broken_links.is_empty() {
+        return Err(laravel::Error::msg(format!(
+            "{} broken links",
+            report.broken_links.len()
+        )));
+    }
     console.success(format!(
         "Validated {} pages and {} assets",
         report.targets.len(),

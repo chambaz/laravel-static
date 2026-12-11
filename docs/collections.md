@@ -21,7 +21,7 @@ MarkdownCollection::new("docs").permalink("/docs/{path}/")
 // content/docs/cli/install.md  ->  /docs/cli/install/
 ```
 
-`{path}` must be the last segment of the permalink. Set `slug` in the front matter to change the slug or the path. Two files with the same slug fail the build. Files named `_index.md` are ignored.
+`{path}` must be the last segment of the permalink. An `index.md` at the root of the collection is the page at the start of the collection, such as `/docs/`. Set `slug` in the front matter to change the slug or the path. Two files with the same slug fail the build. Files named `_index.md` are ignored.
 
 A file named `index.md` is a page bundle. Its slug is the name of its directory, and the other files in the directory are published next to the page:
 
@@ -91,7 +91,7 @@ An entry view receives:
 | `page` | The entry: `slug`, `title`, `description`, `permalink`, `date`, `updated`, `draft`, `tags`, `data`, `toc`, `word_count` and `reading_time` (minutes). |
 | `content` | The HTML of the body. |
 | `collection` | The name of the collection. |
-| `site` | `url` and `name`, from `APP_URL` and `APP_NAME`. |
+| `site` | `url` and `name`. `url` is the origin of `APP_URL`, such as `https://example.com`, without the deployment prefix. The build adds the prefix to links. |
 
 A listing view receives `posts` (the entries of the page, newest first), `pagination`, `collection` and `site`. `pagination` has `page`, `pages`, `per_page`, `total`, and the paths `previous` and `next`:
 

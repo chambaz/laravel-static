@@ -68,7 +68,7 @@ Deploy only the contents of `_site/` to any static host with directory indexes. 
 - A route that redirects exports a redirect page. `/404.html` can return status 404.
 - `APP_URL` supplies the origin and an optional deployment prefix, such as `https://example.com/docs`.
 - Links to the site in exported HTML are rewritten to the published URL: `/about` becomes `/docs/about/`. This applies to the attributes `href`, `src`, `srcset`, `poster` and `action`, and to absolute site URLs in `<meta content>`. URLs in CSS, JavaScript and non-HTML files are not rewritten.
-- A build reports each link to a site path that is not in the output, and each link to a heading or other `id` that the page does not have.
+- A build reports each link to a site path that is not in the output, and each link to a heading or other `id` that the page does not have. `site:check` fails on them; `fail_on_broken_links(true)` makes `site:build` fail too.
 - `crawl(true)` also exports every page that an exported page links to with `<a href>`. A link that the application cannot render fails the build. Enable it only if all linked pages are public.
 - Paths are relative to the application's base directory. Assets are copied from `public/` by default. Run any Vite build before export.
 - `site:build --drafts` writes a separate `_site-drafts/` directory. Preview it with `site:serve --drafts`.

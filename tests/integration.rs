@@ -1,7 +1,7 @@
 use laravel::{Application, prelude::*, testing::MakesHttpRequests, view::Html};
 use laravel_static::{
-    BuildOptions, BuildService, ContentRepository, Feed, Highlighting, MarkdownCollection,
-    StaticSiteConfig, StaticSiteServiceProvider,
+    BuildError, BuildOptions, BuildService, ContentRepository, Feed, Highlighting,
+    MarkdownCollection, StaticSiteConfig, StaticSiteServiceProvider,
 };
 use std::{fs, path::Path};
 fn application(base: &Path, routes: &[&str], blog: bool) -> Application {
@@ -1010,4 +1010,29 @@ async fn a_root_index_publishes_the_start_of_a_path_collection() {
         .unwrap();
     assert!(read(t.path(), "_site/docs/index.html").contains("Welcome"));
     assert!(report.broken_links.is_empty(), "{:?}", report.broken_links);
+}
+
+#[tokio::test]
+async fn a_build_can_fail_on_broken_links_without_changing_the_output() {
+    let t = tempfile::tempdir().unwrap();
+    let app = site(t.path(), "https://example.com", |c| {
+        c.route("/team");
+    });
+    BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    let app = site(t.path(), "https://example.com", |c| {
+        c.route("/about").fail_on_broken_links(true);
+    });
+    let error = BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&error, BuildError::BrokenLinks(links) if links.iter().any(|l| l.path == "/about/#missing")),
+        "{error}"
+    );
+    assert!(t.path().join("_site/team/index.html").exists());
+    assert!(!t.path().join("_site/about").exists());
 }

@@ -21,5 +21,13 @@
 - `{path}` permalinks: the URL of an entry follows its directories, such as `/docs/cli/install/`.
 - Code blocks have `tabindex="0"`, so a keyboard can scroll them. Code fence titles, GitHub alerts, GitHub-style heading ids, and `ContentEntry::markdown`.
 - The broken link report includes links to fragments that a page does not have.
+- Heading attributes other than the id and classes are dropped, so Markdown cannot add attributes such as `onclick`.
+- Links resolve as a browser resolves them: links to files without an extension, such as `/LICENSE`, keep their path; `<base href>` is followed; a relative redirect resolves from the requested URL; percent-encoded paths are checked.
+- Bundle files can have any safe name, such as `My Photo@2x.png`. Markdown keeps links such as `tel:` and `sms:`, and `data:image/` images.
+- A `{path}` collection can have an `index.md` at its root. Front matter dates can be date-times.
+- `site.url` in collection views is the origin, without the deployment prefix.
+- The build lock is in the temporary directory of the system, not in the project.
+- `site:check` fails on broken links. `fail_on_broken_links(true)` makes `site:build` fail too, without a change to the output.
+- The `id` of an Atom feed is the URL of the feed.
 - Redirect pages keep the query and the fragment of the old URL. The sitemap leaves out pages marked `noindex`.
 - `site:serve` serves `404.html` for a missing page. `site:build` warns if `APP_URL` is a local address.

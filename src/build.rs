@@ -182,6 +182,9 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     let manifest =
         serde_json::to_vec_pretty(&manifest).map_err(|e| BuildError::Publish(e.to_string()))?;
     publish::write_new(staging, Path::new(MANIFEST), &manifest)?;
+    if publish && config.fail_on_broken_links && !broken_links.is_empty() {
+        return Err(BuildError::BrokenLinks(broken_links));
+    }
     if publish {
         publish::publish(stage, &output)?;
     }
