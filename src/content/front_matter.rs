@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 use std::{any::Any, collections::BTreeMap, fmt, sync::Arc};
 
-/// The fields that Laravel Static reads itself. All other fields are the data of the entry.
+/// The fields that Russet reads itself. All other fields are the data of the entry.
 #[derive(Debug, Deserialize)]
 pub(super) struct FrontMatter {
     pub title: String,
@@ -24,7 +24,7 @@ pub(super) struct FrontMatter {
     pub data: Map<String, Value>,
 }
 
-/// The front matter fields of an untyped collection that Laravel Static does not read.
+/// The front matter fields of an untyped collection that Russet does not read.
 pub type Metadata = BTreeMap<String, Value>;
 
 /// The data of an entry: a value of the type of its collection, and the same value as JSON.

@@ -1,12 +1,10 @@
-//! The website and documentation of Laravel Static, built with Laravel Static.
+//! The website and documentation of Russet, built with Russet.
 pub mod handlers;
 pub mod navigation;
 
 use laravel::{Application, foundation::ApplicationBuilder, routing::Router};
-use laravel_static::{
-    Highlighting, MarkdownCollection, StaticSiteConfig, StaticSiteServiceProvider,
-};
 use navigation::DocMatter;
+use russet::{Highlighting, MarkdownCollection, StaticSiteConfig, StaticSiteServiceProvider};
 
 /// Configures the application. `main` runs it, and tests create it.
 pub fn configure() -> ApplicationBuilder {

@@ -4,10 +4,10 @@ label: Collections
 description: Publish a folder of Markdown files as pages, with listings, feeds and typed front matter.
 ---
 
-A collection is a folder of Markdown files that Laravel Static publishes as pages. It registers a route for each page, so the pages work with `laravel serve` and in a build.
+A collection is a folder of Markdown files that Russet publishes as pages. It registers a route for each page, so the pages work with `laravel serve` and in a build.
 
 ```rust
-use laravel_static::{Feed, MarkdownCollection};
+use russet::{Feed, MarkdownCollection};
 
 config.section_mut::<StaticSiteConfig>().collection(
     MarkdownCollection::new("blog")
@@ -64,7 +64,7 @@ In `index.md`, refer to the file by its name: `![The route](map.png)`. A file na
 
 ## Front matter
 
-Laravel Static reads these fields:
+Russet reads these fields:
 
 | Field | Type | Use |
 |---|---|---|
@@ -94,7 +94,7 @@ A file that does not match `Post` fails the build, with the file name and the fi
 
 ## Drafts
 
-An entry with `draft = true`, or with a date in the future, is not published. It is left out of listings, feeds and the sitemap. `site:build --drafts` includes drafts, and writes to `_site-drafts/`. While you work, `SITE_DRAFTS=true` shows them in the server. See [Development](/docs/development/#drafts).
+An entry with `draft = true`, or with a date in the future, is not published. It is left out of listings, feeds and the sitemap. `russet:build --drafts` includes drafts, and writes to `_site-drafts/`. While you work, `RUSSET_DRAFTS=true` shows them in the server. See [Development](/docs/development/#drafts).
 
 ## Listings
 

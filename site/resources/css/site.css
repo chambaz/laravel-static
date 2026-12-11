@@ -27,7 +27,7 @@
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
-  --brand: oklch(0.577 0.22 27);
+  --brand: oklch(0.57 0.15 37);
 }
 
 .dark {
@@ -48,7 +48,7 @@
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);
-  --brand: oklch(0.704 0.191 22.216);
+  --brand: oklch(0.68 0.14 40);
 }
 
 @theme inline {

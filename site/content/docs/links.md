@@ -9,7 +9,7 @@ description: The site URL, how the build rewrites links, and how it checks them.
 
 A site can be below a path, such as `https://example.com/docs`. The path is the deployment prefix. Write links in your application without it; the build adds it.
 
-`site:build` warns if `APP_URL` is a local address, such as `http://localhost:3000`.
+`russet:build` warns if `APP_URL` is a local address, such as `http://localhost:3000`.
 
 ## Rewritten links
 
@@ -37,7 +37,7 @@ The build records each link of each page, and each `id` of each page. After it w
 
 `#top` needs no `id`. A link with a percent-encoded path, such as `/files/My%20Photo.png`, is checked by its decoded name.
 
-`site:build` reports broken links as warnings. `site:check` fails on them. To make the build fail too, without a change to the output:
+`russet:build` reports broken links as warnings. `russet:check` fails on them. To make the build fail too, without a change to the output:
 
 ```rust
 config.section_mut::<StaticSiteConfig>().fail_on_broken_links(true);

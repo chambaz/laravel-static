@@ -1,5 +1,5 @@
 use laravel::{Application, prelude::*, view::View};
-use laravel_static::{MarkdownCollection, StaticSiteConfig, StaticSiteServiceProvider};
+use russet::{MarkdownCollection, StaticSiteConfig, StaticSiteServiceProvider};
 fn main() -> std::process::ExitCode {
     Application::configure()
         .with_providers(|p| {

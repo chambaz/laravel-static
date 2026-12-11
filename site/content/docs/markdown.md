@@ -1,9 +1,9 @@
 ---
 title: Markdown
-description: The Markdown that Laravel Static supports, code highlighting, and what it does for safety.
+description: The Markdown that Russet supports, code highlighting, and what it does for safety.
 ---
 
-Laravel Static uses [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark), which follows CommonMark. It also supports tables, strikethrough, task lists, footnotes and GitHub alerts.
+Russet uses [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark), which follows CommonMark. It also supports tables, strikethrough, task lists, footnotes and GitHub alerts.
 
 ## Alerts
 
@@ -19,7 +19,7 @@ The types are `NOTE`, `TIP`, `IMPORTANT`, `WARNING` and `CAUTION`. An alert beco
 Turn on highlighting with the themes of VS Code, from [Giallo](https://github.com/getzola/giallo):
 
 ```rust
-use laravel_static::Highlighting;
+use russet::Highlighting;
 
 config
     .section_mut::<StaticSiteConfig>()

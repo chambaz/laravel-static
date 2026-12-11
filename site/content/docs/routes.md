@@ -3,7 +3,7 @@ title: Export routes
 description: Select the routes of your application that the build publishes.
 ---
 
-Each published page is a route of your application. Laravel Static publishes only the routes that you select, so the site never contains a page by accident.
+Each published page is a route of your application. Russet publishes only the routes that you select, so the site never contains a page by accident.
 
 ## Export every route
 
@@ -47,11 +47,11 @@ config
     .routes_from("/projects/{slug}", ["rust", "laravel", "static-sites"]);
 ```
 
-When the values come from your application, such as products in a database, write a route provider. Laravel Static calls it at the start of each build:
+When the values come from your application, such as products in a database, write a route provider. Russet calls it at the start of each build:
 
 ```rust
 use laravel::Application;
-use laravel_static::{Result, RouteProvider};
+use russet::{Result, RouteProvider};
 
 pub struct Products;
 

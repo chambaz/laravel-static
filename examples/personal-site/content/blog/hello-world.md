@@ -1,5 +1,5 @@
 +++
-title = "Hello, Laravel Static"
+title = "Hello, Russet"
 description = "Why we built a route-first static publishing package."
 date = 2026-12-01
 tags = ["rust", "laravel"]

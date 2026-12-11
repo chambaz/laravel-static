@@ -1,13 +1,13 @@
 {
-  "name": "laravel-static-site",
+  "name": "russet-site",
   "private": true,
   "type": "module",
   "scripts": {
     "css": "tailwindcss -i resources/css/site.css -o public/css/site.css --minify",
     "dev": "npm run css && concurrently --kill-others \"tailwindcss -i resources/css/site.css -o public/css/site.css --watch\" \"APP_URL=http://127.0.0.1:8000 APP_ENV=local APP_DEBUG=true laravel serve\"",
-    "build": "npm run css && laravel site:build",
-    "check": "npm run css && laravel site:check",
-    "preview": "npm run build && laravel site:serve --port 4400"
+    "build": "npm run css && laravel russet:build",
+    "check": "npm run css && laravel russet:check",
+    "preview": "npm run build && laravel russet:serve --port 4400"
   },
   "devDependencies": {
     "@tailwindcss/cli": "^4.3.5",

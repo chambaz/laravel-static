@@ -76,7 +76,7 @@ pub(crate) async fn with_snapshot<T>(
     SNAPSHOT.scope(snapshot, future).await
 }
 
-/// Registers Laravel Static in an application.
+/// Registers Russet in an application.
 ///
 /// ```ignore
 /// Application::configure().with_providers(|providers| {
@@ -88,7 +88,7 @@ pub struct StaticSiteServiceProvider;
 impl ServiceProvider for StaticSiteServiceProvider {
     fn config(&self, config: &mut Config, env: &Env) {
         let mut site = StaticSiteConfig::default();
-        site.serve_drafts(env.get("SITE_DRAFTS").unwrap_or(false));
+        site.serve_drafts(env.get("RUSSET_DRAFTS").unwrap_or(false));
         config.set(site);
     }
 

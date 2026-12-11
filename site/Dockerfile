@@ -17,7 +17,7 @@ ARG APP_URL
 # A debug build compiles much faster than a release build, and renders this site in about a second.
 RUN cd site && cp .env.example .env \
     && APP_URL="${APP_URL:?Set APP_URL to the public URL of the site}" \
-       cargo run --locked -p laravel-static-site -- site:build
+       cargo run --locked -p russet-site -- russet:build
 
 FROM caddy:2-alpine
 COPY site/Caddyfile /etc/caddy/Caddyfile

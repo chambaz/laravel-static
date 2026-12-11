@@ -6,10 +6,10 @@ use laravel::{
     prelude::*,
     view::View,
 };
-use laravel_static::{ContentRepository, Heading};
+use russet::{ContentRepository, Heading};
 use serde::Serialize;
 
-/// The repository of Laravel Static, for "Edit this page" links.
+/// The repository of Russet, for "Edit this page" links.
 const REPOSITORY: &str = "https://github.com/chambaz/laravel-static";
 
 /// The data of a documentation page that is not in the page itself.
@@ -71,7 +71,7 @@ fn text(body: String) -> Response {
     ([(header::CONTENT_TYPE, "text/plain; charset=utf-8")], body).into_response()
 }
 
-const SUMMARY: &str = "Laravel Static publishes a Laravel Rust application as a static website: it renders selected routes and Markdown collections through the application router, and writes HTML that any static host can serve.";
+const SUMMARY: &str = "Russet publishes a Laravel Rust application as a static website: it renders selected routes and Markdown collections through the application router, and writes HTML that any static host can serve.";
 
 /// The public URL of the site, with the deployment prefix and without a trailing slash, such as
 /// `https://example.com/project`. The build does not rewrite links in text files, so they use it.
@@ -90,7 +90,7 @@ pub async fn robots() -> Response {
 /// `/llms.txt`: the documentation pages, as <https://llmstxt.org> describes.
 pub async fn llms(content: Inject<ContentRepository>) -> Response {
     let site = site_url();
-    let mut body = format!("# Laravel Static\n\n> {SUMMARY}\n\n## Documentation\n\n");
+    let mut body = format!("# Russet\n\n> {SUMMARY}\n\n## Documentation\n\n");
     for entry in navigation::ordered(&content) {
         body.push_str(&format!(
             "- [{}]({site}{}): {}\n",
@@ -112,7 +112,7 @@ pub async fn llms_full(content: Inject<ContentRepository>) -> Response {
         .map(|entry| format!("# {}\n\n{}", entry.title, entry.markdown.trim()))
         .collect();
     text(format!(
-        "# Laravel Static\n\n> {SUMMARY}\n\n{}\n",
+        "# Russet\n\n> {SUMMARY}\n\n{}\n",
         pages.join("\n\n---\n\n")
     ))
 }

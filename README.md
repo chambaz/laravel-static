@@ -1,26 +1,28 @@
-# Laravel Static
+<img src="site/public/russet.svg" alt="" width="96" height="80">
 
-**Build with Laravel Rust. Publish anywhere.**
+# Russet
 
-Laravel Static publishes a [Laravel Rust](https://laravel.com/rust) application as a static website. It renders your routes and Markdown collections through the application router, and writes HTML that any static host can serve.
+**Static publishing for Laravel Rust.**
+
+Russet publishes a [Laravel Rust](https://laravel.com/rust) application as a static website. It renders your routes and Markdown collections through the application router, and writes HTML that any static host can serve.
 
 **Documentation: [laravel-static.up.railway.app](https://laravel-static.up.railway.app)**
 
 > [!NOTE]
-> Laravel Static is a preview. It works with Laravel Rust 0.3.0 and is not on crates.io yet. It is an independent project, not an official Laravel package.
+> Russet is a preview. It works with Laravel Rust 0.3.0 and is not on crates.io yet. It is an independent project, not an official Laravel package.
 
 ## Quick start
 
 Add the package to a Laravel Rust application:
 
 ```sh
-cargo add laravel-static --git https://github.com/chambaz/laravel-static
+cargo add russet --git https://github.com/chambaz/laravel-static
 ```
 
 Register the service provider, and publish every route without parameters:
 
 ```rust
-use laravel_static::{StaticSiteConfig, StaticSiteServiceProvider};
+use russet::{StaticSiteConfig, StaticSiteServiceProvider};
 
 Application::configure()
     .with_providers(|providers| {
@@ -34,8 +36,8 @@ Application::configure()
 Build the site with the [Laravel CLI](https://laravel.com/rust/docs/installation#installing-the-laravel-cli):
 
 ```sh
-laravel site:build   # write the site to _site/
-laravel site:serve   # preview it on http://127.0.0.1:8080
+laravel russet:build   # write the site to _site/
+laravel russet:serve   # preview it on http://127.0.0.1:8080
 ```
 
 Upload `_site/` to any static host. Read the [installation guide](https://laravel-static.up.railway.app/docs/installation/) for the next steps.
@@ -54,7 +56,7 @@ Upload `_site/` to any static host. Read the [installation guide](https://larave
 | Folder | Contents |
 |---|---|
 | `src/` | The crate. |
-| `site/` | The website and documentation, built with Laravel Static. Railway deploys it from `main`. |
+| `site/` | The website and documentation, built with Russet. Railway deploys it from `main`. |
 | `examples/personal-site/` | A small example application. |
 
 Run the checks of the crate:

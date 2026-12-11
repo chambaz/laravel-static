@@ -56,11 +56,11 @@ pub struct StaticSiteConfig {
     pub highlighting: Option<Highlighting>,
     /// Whether Markdown writes typographic quotes, dashes and ellipses. The default is false.
     pub smart_punctuation: bool,
-    /// Whether `site:build` fails if a page links to a path that is not in the output. The
-    /// default is false: the build reports such links. `site:check` always fails on them.
+    /// Whether `russet:build` fails if a page links to a path that is not in the output. The
+    /// default is false: the build reports such links. `russet:check` always fails on them.
     pub fail_on_broken_links: bool,
     /// Whether the server shows drafts and future-dated entries. The default is the value of
-    /// `SITE_DRAFTS`, or false. A build includes drafts only with `--drafts`.
+    /// `RUSSET_DRAFTS`, or false. A build includes drafts only with `--drafts`.
     pub serve_drafts: bool,
     /// The time limit for one route. The default is 30 seconds.
     pub timeout: Duration,
@@ -169,7 +169,7 @@ impl StaticSiteConfig {
         self
     }
 
-    /// Makes `site:build` fail, without a change to the output, if a page has a broken link.
+    /// Makes `russet:build` fail, without a change to the output, if a page has a broken link.
     pub fn fail_on_broken_links(&mut self, enabled: bool) -> &mut Self {
         self.fail_on_broken_links = enabled;
         self
@@ -297,7 +297,7 @@ pub struct MarkdownCollection {
     pub feeds: Vec<Feed>,
     /// Whether raw HTML in Markdown is kept. The default is false.
     pub raw_html: bool,
-    /// The type of the front matter fields that Laravel Static does not read.
+    /// The type of the front matter fields that Russet does not read.
     pub(crate) data_type: DataType,
 }
 
@@ -320,7 +320,7 @@ impl MarkdownCollection {
     /// Reads the front matter of each entry into `T`, and fails the build if a file does not
     /// match it.
     ///
-    /// `T` receives every field except the ones that Laravel Static reads: `title`,
+    /// `T` receives every field except the ones that Russet reads: `title`,
     /// `description`, `date`, `updated`, `slug`, `draft`, `tags` and `template`. Read the value
     /// with [`ContentEntry::data`](crate::ContentEntry::data). Templates receive it as `page.data`. Without this call, the
     /// data is a [`Metadata`](crate::Metadata) map.

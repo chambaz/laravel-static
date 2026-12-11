@@ -1,7 +1,7 @@
 //! Publish selected Laravel Rust routes and Markdown collections as static HTML.
 //!
 //! Register [`StaticSiteServiceProvider`], select routes and collections in
-//! [`StaticSiteConfig`], then run the `site:build` command. Each page is rendered through the
+//! [`StaticSiteConfig`], then run the `russet:build` command. Each page is rendered through the
 //! application router, so handlers, middleware and views behave as they do on a server.
 mod build;
 mod config;

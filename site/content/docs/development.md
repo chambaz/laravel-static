@@ -39,11 +39,11 @@ A build never has the script, even in debug mode. Without debug mode, the server
 
 ## Drafts
 
-Set `SITE_DRAFTS=true` to show drafts and future-dated entries in the server. A build includes them only with `--drafts`:
+Set `RUSSET_DRAFTS=true` to show drafts and future-dated entries in the server. A build includes them only with `--drafts`:
 
 ```shell
-laravel site:build --drafts
-laravel site:serve --drafts
+laravel russet:build --drafts
+laravel russet:serve --drafts
 ```
 
 These commands use `_site-drafts/`, so a draft build never replaces the real output.
@@ -51,7 +51,7 @@ These commands use `_site-drafts/`, so a draft build never replaces the real out
 ## Check before you deploy
 
 ```shell
-laravel site:check
+laravel russet:check
 ```
 
 This renders every page and checks every link, without a change to the output. Run it in CI. See [Commands](/docs/commands/).

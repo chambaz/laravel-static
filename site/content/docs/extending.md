@@ -21,7 +21,7 @@ A provider runs in the application, so it can resolve services and read the cont
 A build task adds a step to the build, such as a search index or redirect rules for a host.
 
 ```rust
-use laravel_static::{BuildContext, BuildStage, BuildTask, Result};
+use russet::{BuildContext, BuildStage, BuildTask, Result};
 
 pub struct Robots;
 
@@ -58,7 +58,7 @@ config.section_mut::<StaticSiteConfig>().build_task(Robots);
 | `plan` | The export targets. |
 | `staging` | The folder that becomes the output. Write files here. |
 | `base` | The base folder of the application. Resolve your paths from it. |
-| `publishing` | `true` for `site:build`, `false` for `site:check` and `site:list`. |
+| `publishing` | `true` for `russet:build`, `false` for `russet:check` and `russet:list`. |
 
 A task that returns an error fails the build, and the output does not change. Use `publishing` to skip slow work, such as a search index, in a check.
 
@@ -67,7 +67,7 @@ A task that returns an error fails the build, and the output does not change. Us
 `BuildService` runs a build or a check from Rust, for example in a test:
 
 ```rust
-use laravel_static::{BuildOptions, BuildService};
+use russet::{BuildOptions, BuildService};
 
 let report = BuildService.check(&app, &BuildOptions::default()).await?;
 assert!(report.broken_links.is_empty());

@@ -143,7 +143,7 @@ name = "app"
 version = "0.1.0"
 dependencies = [
  "laravel-rust",
- "laravel-static",
+ "russet",
 ]
 
 [[package]]
@@ -2203,45 +2203,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "laravel-static"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "axum",
- "chrono",
- "fs2",
- "giallo",
- "laravel-rust",
- "lol_html",
- "mime_guess",
- "percent-encoding",
- "pulldown-cmark",
- "pulldown-cmark-escape",
- "serde",
- "serde_json",
- "serde_yaml_ng",
- "tempfile",
- "thiserror",
- "tokio",
- "toml",
- "tower",
- "tower-http 0.7.1",
- "tracing",
- "url",
- "walkdir",
-]
-
-[[package]]
-name = "laravel-static-site"
-version = "0.1.0"
-dependencies = [
- "laravel-rust",
- "laravel-static",
- "serde",
- "tokio",
-]
-
-[[package]]
 name = "laravel-vite-rust"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2878,6 +2839,45 @@ dependencies = [
  "libc",
  "untrusted",
  "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "russet"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "fs2",
+ "giallo",
+ "laravel-rust",
+ "lol_html",
+ "mime_guess",
+ "percent-encoding",
+ "pulldown-cmark",
+ "pulldown-cmark-escape",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "toml",
+ "tower",
+ "tower-http 0.7.1",
+ "tracing",
+ "url",
+ "walkdir",
+]
+
+[[package]]
+name = "russet-site"
+version = "0.1.0"
+dependencies = [
+ "laravel-rust",
+ "russet",
+ "serde",
+ "tokio",
 ]
 
 [[package]]

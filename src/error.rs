@@ -1,7 +1,7 @@
 use axum::http::StatusCode;
 use std::{io, path::PathBuf, time::Duration};
 
-/// The result type of every Laravel Static operation.
+/// The result type of every Russet operation.
 pub type Result<T> = std::result::Result<T, BuildError>;
 
 /// An error that stops a build, a check or a preview.
@@ -49,7 +49,7 @@ pub enum BuildError {
     /// Another build holds the lock for the same output directory.
     #[error("another build is running for {}", .0.display())]
     Locked(PathBuf),
-    /// The output directory has content that Laravel Static did not generate.
+    /// The output directory has content that Russet did not generate.
     #[error("refusing to replace unmanaged output directory {}", .0.display())]
     UnmanagedOutput(PathBuf),
     /// Pages link to paths that are not in the output, and the configuration does not allow it.

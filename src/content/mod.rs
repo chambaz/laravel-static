@@ -42,7 +42,7 @@ pub struct ContentEntry {
     pub draft: bool,
     pub tags: Vec<String>,
     pub template: String,
-    /// The front matter fields that Laravel Static does not read. Read it with [`Self::data`].
+    /// The front matter fields that Russet does not read. Read it with [`Self::data`].
     data: EntryData,
     /// The headings of the body, for a table of contents.
     pub toc: Vec<Heading>,
@@ -71,7 +71,7 @@ impl ContentEntry {
             .find(|path| path.file_name().is_some_and(|file| file == name))
     }
 
-    /// The front matter fields that Laravel Static does not read, as the type of the collection.
+    /// The front matter fields that Russet does not read, as the type of the collection.
     ///
     /// The type is set with [`MarkdownCollection::front_matter`], and is [`Metadata`] by
     /// default. Returns `None` if `T` is not the type of the collection.

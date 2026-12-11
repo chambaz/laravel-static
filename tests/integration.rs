@@ -1,5 +1,5 @@
 use laravel::{Application, prelude::*, testing::MakesHttpRequests, view::Html};
-use laravel_static::{
+use russet::{
     BuildError, BuildOptions, BuildService, ContentRepository, Feed, Highlighting,
     MarkdownCollection, StaticSiteConfig, StaticSiteServiceProvider,
 };
@@ -182,20 +182,20 @@ async fn verify_export_request(
 
 struct Projects;
 #[async_trait::async_trait]
-impl laravel_static::RouteProvider for Projects {
-    async fn paths(&self, _: &Application) -> laravel_static::Result<Vec<String>> {
+impl russet::RouteProvider for Projects {
+    async fn paths(&self, _: &Application) -> russet::Result<Vec<String>> {
         Ok(vec!["/projects/rust".into()])
     }
 }
 struct AdditionalFile;
-impl laravel_static::BuildTask for AdditionalFile {
+impl russet::BuildTask for AdditionalFile {
     fn name(&self) -> &str {
         "additional-file"
     }
-    fn stage(&self) -> laravel_static::BuildStage {
-        laravel_static::BuildStage::BeforePublish
+    fn stage(&self) -> russet::BuildStage {
+        russet::BuildStage::BeforePublish
     }
-    fn run(&self, context: &laravel_static::BuildContext<'_>) -> laravel_static::Result<()> {
+    fn run(&self, context: &russet::BuildContext<'_>) -> russet::Result<()> {
         assert!(context.base.join("Cargo.toml").exists() || context.base.is_dir());
         let name = if context.publishing {
             "extra.txt"
@@ -350,7 +350,7 @@ async fn locked_output_and_asset_conflicts_are_rejected() {
     let leftovers: Vec<_> = fs::read_dir(t.path())
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-        .filter(|name| name.starts_with(".laravel-static"))
+        .filter(|name| name.starts_with(".russet"))
         .collect();
     assert!(leftovers.is_empty(), "{leftovers:?}");
     let app = application(t.path(), &["/"], false);
@@ -453,7 +453,7 @@ async fn files_redirects_and_the_not_found_page_are_exported() {
     assert_eq!(old.redirect.as_deref(), Some("/about/"));
     let sitemap = read(t.path(), "_site/sitemap.xml");
     assert!(!sitemap.contains("<loc>"), "no HTML pages: {sitemap}");
-    assert!(read(t.path(), "_site/.laravel-static-manifest.json").contains(r#""redirect""#));
+    assert!(read(t.path(), "_site/.russet-manifest.json").contains(r#""redirect""#));
 }
 
 #[tokio::test]
@@ -822,7 +822,7 @@ async fn site_drafts_shows_drafts_in_the_server_only() {
     write_post(t.path(), "draft.md", "title: Draft\ndraft: true");
     let hidden = dev_site(t.path(), &[]);
     hidden.get("/blog/draft/").await.assert_status(404);
-    let shown = dev_site(t.path(), &[("SITE_DRAFTS", "true")]);
+    let shown = dev_site(t.path(), &[("RUSSET_DRAFTS", "true")]);
     shown.get("/blog/draft/").await.assert_ok();
     let report = BuildService
         .build(&shown, &BuildOptions::default())

@@ -1,4 +1,4 @@
-//! The `site:*` console commands.
+//! The `russet:*` console commands.
 use crate::{
     BrokenLink, BuildError, BuildOptions, BuildService, StaticSiteConfig, publish::MANIFEST,
     site::SiteUrl,
@@ -24,7 +24,7 @@ fn report_broken_links(console: &mut Console, links: &[BrokenLink]) {
 }
 
 /// Build the static site.
-#[command("site:build")]
+#[command("russet:build")]
 pub async fn build(
     app: &Application,
     console: &mut Console,
@@ -71,7 +71,7 @@ fn count(count: usize, noun: &str) -> String {
 }
 
 /// List the pages that a build exports.
-#[command("site:list")]
+#[command("russet:list")]
 pub async fn list(
     app: &Application,
     console: &mut Console,
@@ -98,8 +98,10 @@ pub async fn list(
     Ok(())
 }
 
-/// Render every page and validate the site without a change to the output. Fails on broken links.
-#[command("site:check")]
+/// Render every page and check every link, without a change to the output.
+///
+/// Fails on broken links.
+#[command("russet:check")]
 pub async fn check(
     app: &Application,
     console: &mut Console,
@@ -126,7 +128,7 @@ pub async fn check(
 }
 
 /// Serve the built site for a local preview.
-#[command("site:serve", long_running)]
+#[command("russet:serve", long_running)]
 pub async fn serve(
     app: &Application,
     console: &mut Console,
@@ -139,7 +141,7 @@ pub async fn serve(
     let root = app.config().app.base_path.join(config.output_for(drafts));
     if !root.join(MANIFEST).is_file() {
         return Err(laravel::Error::msg(format!(
-            "{} has no build. Run site:build first",
+            "{} has no build. Run russet:build first",
             root.display()
         )));
     }

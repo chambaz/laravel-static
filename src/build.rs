@@ -88,7 +88,7 @@ pub struct BuildContext<'a> {
     /// The base directory of the application. Resolve the paths of a task from here, not from
     /// the working directory.
     pub base: &'a Path,
-    /// True for `site:build`, false for `site:check` and `site:list`, which discard the output.
+    /// True for `russet:build`, false for `russet:check` and `russet:list`, which discard the output.
     pub publishing: bool,
 }
 

@@ -24,8 +24,8 @@ jobs:
         shell: bash
         run: |
           cp .env.example .env
-          cargo run -- site:check
-          cargo run -- site:build
+          cargo run -- russet:check
+          cargo run -- russet:build
           test -f _site/index.html
           test -f _site/blog/hello-world/index.html
           test -f _site/sitemap.xml
@@ -46,7 +46,7 @@ jobs:
           npm ci
           npm run css
           cp .env.example .env
-          cargo run --locked -- site:check
+          cargo run --locked -- russet:check
   dependency-policy:
     runs-on: ubuntu-latest
     steps:

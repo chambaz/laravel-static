@@ -1,6 +1,6 @@
 ---
 title: Configuration
-description: Every setting of Laravel Static, with its default.
+description: Every setting of Russet, with its default.
 ---
 
 Change the settings in `with_config`, after you register `StaticSiteServiceProvider`. All paths are relative to the base folder of the application.
@@ -26,8 +26,8 @@ config
 | `asset_dir(path)` | `public` | Adds a folder whose files are copied to the output. |
 | `syntax_highlighting(highlighting)` | None | Highlights fenced code blocks. |
 | `smart_punctuation(bool)` | `false` | Writes typographic quotes, dashes and ellipses. |
-| `fail_on_broken_links(bool)` | `false` | Makes `site:build` fail on a broken link. |
-| `serve_drafts(bool)` | `SITE_DRAFTS` | Shows drafts in the server. |
+| `fail_on_broken_links(bool)` | `false` | Makes `russet:build` fail on a broken link. |
+| `serve_drafts(bool)` | `RUSSET_DRAFTS` | Shows drafts in the server. |
 | `build_task(task)` | | Adds a build task. |
 
 The fields `sitemap` (default `true`), `timeout` (default 30 seconds) and `max_body` (default 16 MiB) are public, so you can set them directly.
@@ -63,4 +63,4 @@ The fields `sitemap` (default `true`), `timeout` (default 30 seconds) and `max_b
 |---|---|
 | `APP_URL` | The public URL of the site. See [Links and URLs](/docs/links/#the-site-url). |
 | `APP_DEBUG` | In the server, turns on content reload and live reload. |
-| `SITE_DRAFTS` | In the server, shows drafts. |
+| `RUSSET_DRAFTS` | In the server, shows drafts. |

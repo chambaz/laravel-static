@@ -1,8 +1,8 @@
 //! The sections of the documentation, and the sidebar.
-use laravel_static::{ContentEntry, ContentRepository};
+use russet::{ContentEntry, ContentRepository};
 use serde::{Deserialize, Serialize};
 
-/// The front matter of a documentation page, besides the fields that Laravel Static reads.
+/// The front matter of a documentation page, besides the fields that Russet reads.
 #[derive(Debug, Default, Deserialize, Serialize)]
 pub struct DocMatter {
     /// A shorter title for the sidebar.

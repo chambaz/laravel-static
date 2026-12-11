@@ -1,6 +1,6 @@
 {% extends "layouts.base" %}
 {% from "partials.ui" import icon, button_classes, card_classes %}
-{% block title %}Laravel Static: build static websites as Laravel Rust applications{% endblock %}
+{% block title %}Russet: static publishing for Laravel Rust{% endblock %}
 {% block body %}
 <main id="main" tabindex="-1">
   <section class="mx-auto flex max-w-6xl flex-col items-center gap-6 px-4 pt-20 pb-16 text-center sm:px-6 sm:pt-28">
@@ -8,7 +8,7 @@
       Build static websites as Laravel Rust applications
     </h1>
     <p class="max-w-2xl text-lg text-pretty text-muted-foreground">
-      Laravel Static renders your routes and Markdown through the application router, and writes plain HTML that any static host can serve. The same application runs as a server while you write.
+      Russet renders your routes and Markdown through the application router, and writes plain HTML that any static host can serve. The same application runs as a server while you write.
     </p>
     <div class="flex flex-wrap justify-center gap-3">
       <a href="/docs/installation/" class="{{ button_classes('default', 'lg') }}">Get started {{ icon("arrow-right") }}</a>
@@ -16,7 +16,7 @@
     </div>
     <div class="mt-2 flex max-w-full items-center gap-3 rounded-lg border bg-muted/50 py-1.5 pr-1.5 pl-4 font-mono text-sm">
       <span class="text-muted-foreground select-none">$</span>
-      <code data-copy-source class="overflow-x-auto whitespace-nowrap">cargo add laravel-static --git https://github.com/chambaz/laravel-static</code>
+      <code data-copy-source class="overflow-x-auto whitespace-nowrap">cargo add russet --git https://github.com/chambaz/laravel-static</code>
       <button type="button" class="{{ button_classes('ghost', 'icon') }} size-7" data-copy aria-label="Copy the command">
         {{ icon("copy", "copy-icon") }}{{ icon("check", "check-icon hidden") }}
       </button>
@@ -47,7 +47,7 @@ Application::configure()
       </div>
       <div class="prose prose-site max-w-none min-w-0 lg:col-span-2 [&_figure]:my-0">
         {{ "```text title=\"Terminal\"
-$ laravel site:build
+$ laravel russet:build
 Building static site...
 Published 24 pages, 1 collection and 12 assets
 to ./_site in 41 ms
@@ -64,7 +64,7 @@ sitemap.xml  404.html
     <div class="mx-auto max-w-6xl px-4 py-20 sm:px-6">
       <div class="mx-auto mb-12 max-w-2xl text-center">
         <h2 id="features-title" class="text-3xl font-semibold tracking-tight">One application, two modes</h2>
-        <p class="mt-3 text-muted-foreground">Write handlers, views and Markdown as in any Laravel Rust application. Laravel Static adds what a static website needs.</p>
+        <p class="mt-3 text-muted-foreground">Write handlers, views and Markdown as in any Laravel Rust application. Russet adds what a static website needs.</p>
       </div>
       <ul role="list" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {% for feature in [
@@ -92,7 +92,7 @@ sitemap.xml  404.html
       {% for step in [
         {"title": "Write the application", "text": "Add routes, handlers and MiniJinja views. Put Markdown in `content/`. Run it with `laravel serve`."},
         {"title": "Select what to publish", "text": "Export routes, add Markdown collections, and add route providers for pages with parameters, such as one page for each product."},
-        {"title": "Build and deploy", "text": "Run `laravel site:build`, and upload `_site/` to any static host. Run `site:check` in CI to catch broken links."}
+        {"title": "Build and deploy", "text": "Run `laravel russet:build`, and upload `_site/` to any static host. Run `russet:check` in CI to catch broken links."}
       ] %}
       <li class="flex flex-col gap-3">
         <span class="grid size-8 place-items-center rounded-full border font-mono text-sm">{{ loop.index }}</span>
@@ -106,7 +106,7 @@ sitemap.xml  404.html
   <section class="border-t">
     <div class="mx-auto flex max-w-6xl flex-col items-center gap-5 px-4 py-20 text-center sm:px-6">
       <h2 class="text-3xl font-semibold tracking-tight">Start with one page</h2>
-      <p class="max-w-xl text-muted-foreground">Add Laravel Static to a Laravel Rust application, export the home page, and build. Add Markdown when you need it.</p>
+      <p class="max-w-xl text-muted-foreground">Add Russet to a Laravel Rust application, export the home page, and build. Add Markdown when you need it.</p>
       <a href="/docs/installation/" class="{{ button_classes('default', 'lg') }}">Read the installation guide {{ icon("arrow-right") }}</a>
     </div>
   </section>

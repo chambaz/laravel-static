@@ -1,22 +1,22 @@
 ---
 title: Installation
-description: Add Laravel Static to a Laravel Rust application, and publish your first page.
+description: Add Russet to a Laravel Rust application, and publish your first page.
 ---
 
 ## Requirements
 
 - A Laravel Rust 0.3.0 application. To make one, follow the [Laravel Rust installation guide](https://laravel.com/rust/docs/installation).
 - Rust 1.99 or later.
-- The [Laravel CLI](https://laravel.com/rust/docs/installation#installing-the-laravel-cli), which runs the commands of your application. Without it, run each command with Cargo: `cargo run -- site:build` instead of `laravel site:build`.
+- The [Laravel CLI](https://laravel.com/rust/docs/installation#installing-the-laravel-cli), which runs the commands of your application. Without it, run each command with Cargo: `cargo run -- russet:build` instead of `laravel russet:build`.
 
-Laravel Static does not need Node.js, a database or Redis. If your application uses Vite, Node.js builds the assets, as it does without Laravel Static.
+Russet does not need Node.js, a database or Redis. If your application uses Vite, Node.js builds the assets, as it does without Russet.
 
 ## Add the package
 
-Laravel Static is not on crates.io yet. Add it from Git:
+Russet is not on crates.io yet. Add it from Git:
 
 ```shell
-cargo add laravel-static --git https://github.com/chambaz/laravel-static
+cargo add russet --git https://github.com/chambaz/laravel-static
 ```
 
 ## Register the service provider
@@ -24,7 +24,7 @@ cargo add laravel-static --git https://github.com/chambaz/laravel-static
 Add `StaticSiteServiceProvider` to your application in `src/app.rs`. Then turn on `export_routes`, which publishes every route without parameters:
 
 ```rust title="src/app.rs"
-use laravel_static::{StaticSiteConfig, StaticSiteServiceProvider};
+use russet::{StaticSiteConfig, StaticSiteServiceProvider};
 
 Application::configure()
     .with_providers(|providers| {
@@ -35,11 +35,11 @@ Application::configure()
     })
 ```
 
-The provider adds the `site:*` commands, the collection routes and the content repository. It does not change your routes or handlers.
+The provider adds the `russet:*` commands, the collection routes and the content repository. It does not change your routes or handlers.
 
 ## Set the site URL
 
-Laravel Static uses `APP_URL` for absolute links, the sitemap and feeds. Set it to the public URL of the site:
+Russet uses `APP_URL` for absolute links, the sitemap and feeds. Set it to the public URL of the site:
 
 ```ini title=".env"
 APP_URL=https://example.com
@@ -50,15 +50,15 @@ If the site is below a path, such as `https://example.com/docs`, include the pat
 ## Build the site
 
 ```shell
-laravel site:build
+laravel russet:build
 ```
 
-Laravel Static renders each page and writes the site to `_site/`. Add `_site/` to `.gitignore`.
+Russet renders each page and writes the site to `_site/`. Add `_site/` to `.gitignore`.
 
 ## Preview the build
 
 ```shell
-laravel site:serve
+laravel russet:serve
 ```
 
 This serves `_site/` on `http://127.0.0.1:8080`. To work on the site, run the application as a server instead, with `laravel serve`. See [Development](/docs/development/).

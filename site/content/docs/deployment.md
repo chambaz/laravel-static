@@ -7,7 +7,7 @@ description: Build the site and serve it from any static host.
 
 1. If your application uses Vite, build the assets first: `npm run build`.
 2. Set `APP_URL` to the public URL of the site.
-3. Run `laravel site:build`.
+3. Run `laravel russet:build`.
 4. Upload the contents of `_site/` to the host.
 
 The host needs no Rust, no database and no application process. It must serve `about/index.html` for `/about/`, which every common static host does.
@@ -21,9 +21,9 @@ The host needs no Rust, no database and no application process. It must serve `a
 | `sitemap.xml` | Every page, without drafts, redirect pages, pages marked `noindex` and `/404.html`. |
 | Feeds, such as `blog/atom.xml` | The feeds of your collections. |
 | The files of `public/` | Copied as they are. |
-| `.laravel-static-manifest.json` | The list of pages. It marks the folder as output of Laravel Static. |
+| `.russet-manifest.json` | The list of pages. It marks the folder as output of Russet. |
 
-Laravel Static refuses to replace a folder that has files but no manifest, so it never deletes a folder that it did not make. Do not add files to `_site/` by hand. Hide the manifest from visitors.
+Russet refuses to replace a folder that has files but no manifest, so it never deletes a folder that it did not make. Do not add files to `_site/` by hand. Hide the manifest from visitors.
 
 ## Redirects
 
@@ -36,7 +36,7 @@ A route that redirects is published as a redirect page, so redirects work on any
 	root * /srv
 	encode zstd gzip
 	file_server {
-		hide .laravel-static-manifest.json
+		hide .russet-manifest.json
 	}
 	handle_errors 404 {
 		rewrite * /404.html
@@ -53,7 +53,7 @@ This `Dockerfile` builds the site in one stage, and serves it with Caddy in the 
 FROM rust:1-bookworm AS build
 WORKDIR /app
 COPY . .
-RUN cp .env.example .env && cargo run --release --locked -- site:build
+RUN cp .env.example .env && cargo run --release --locked -- russet:build
 
 FROM caddy:2-alpine
 COPY Caddyfile /etc/caddy/Caddyfile
@@ -62,4 +62,4 @@ COPY --from=build /app/_site /srv
 
 ## In CI
 
-Run `laravel site:check` on each pull request. It fails on a page that does not render, and on a broken link.
+Run `laravel russet:check` on each pull request. It fails on a page that does not render, and on a broken link.

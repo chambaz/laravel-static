@@ -3,7 +3,7 @@ title: Templates
 description: The views of collection pages, their variables, and how handlers query content.
 ---
 
-Laravel Static renders collection pages with the MiniJinja views of your application. Pages from your own routes use your own handlers and views, as usual.
+Russet renders collection pages with the MiniJinja views of your application. Pages from your own routes use your own handlers and views, as usual.
 
 ## Entry pages
 
@@ -60,7 +60,7 @@ The content repository has every entry of every collection. Inject it into a han
 
 ```rust
 use laravel::{container::Inject, prelude::*, view::View};
-use laravel_static::ContentRepository;
+use russet::ContentRepository;
 
 pub async fn home(content: Inject<ContentRepository>) -> View {
     let posts: Vec<_> = content.entries("blog").into_iter().take(3).collect();
