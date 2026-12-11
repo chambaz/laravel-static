@@ -27,7 +27,8 @@
 - A `{path}` collection can have an `index.md` at its root. Front matter dates can be date-times.
 - `site.url` in collection views is the origin, without the deployment prefix.
 - The build lock is in the temporary directory of the system, not in the project.
-- `site:check` fails on broken links. `fail_on_broken_links(true)` makes `site:build` fail too, without a change to the output.
+- `site:check` fails on broken links.
+- `BuildContext` has `base`, the base directory of the application, and `publishing`, which is false in `site:check` and `site:list`. `fail_on_broken_links(true)` makes `site:build` fail too, without a change to the output.
 - The `id` of an Atom feed is the URL of the feed.
 - Redirect pages keep the query and the fragment of the old URL. The sitemap leaves out pages marked `noindex`.
 - `site:serve` serves `404.html` for a missing page. `site:build` warns if `APP_URL` is a local address.

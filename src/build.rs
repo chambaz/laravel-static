@@ -85,6 +85,11 @@ pub struct BuildContext<'a> {
     pub plan: &'a [ExportTarget],
     /// The directory that becomes the output. A task writes its files here.
     pub staging: &'a Path,
+    /// The base directory of the application. Resolve the paths of a task from here, not from
+    /// the working directory.
+    pub base: &'a Path,
+    /// True for `site:build`, false for `site:check` and `site:list`, which discard the output.
+    pub publishing: bool,
 }
 
 impl BuildContext<'_> {
@@ -131,6 +136,7 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
         mut outputs,
     } = Plan::create(app, options).await?;
     let config = app.config().section::<StaticSiteConfig>();
+    let base = app.config().app.base_path.as_path();
     let (_lock, stage) = if publish {
         let lock = publish::lock(&output)?;
         publish::ensure_managed(&output)?;
@@ -145,6 +151,8 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
             content: &content,
             plan: targets,
             staging,
+            base,
+            publishing: publish,
         };
         context.run(stage)
     };

@@ -196,7 +196,13 @@ impl laravel_static::BuildTask for AdditionalFile {
         laravel_static::BuildStage::BeforePublish
     }
     fn run(&self, context: &laravel_static::BuildContext<'_>) -> laravel_static::Result<()> {
-        fs::write(context.staging.join("extra.txt"), "extra")?;
+        assert!(context.base.join("Cargo.toml").exists() || context.base.is_dir());
+        let name = if context.publishing {
+            "extra.txt"
+        } else {
+            "checked.txt"
+        };
+        fs::write(context.staging.join(name), "extra")?;
         Ok(())
     }
 }
