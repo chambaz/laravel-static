@@ -36,10 +36,6 @@ pub const SECTIONS: &[Section] = &[
         label: "Reference",
         pages: &["configuration", "commands", "extending"],
     },
-    Section {
-        label: "More",
-        pages: &["migrating-from-zola"],
-    },
 ];
 
 /// The URL path of the page with `slug`.

@@ -5,8 +5,9 @@ description: Add Laravel Static to a Laravel Rust application, and publish your 
 
 ## Requirements
 
-- A Laravel Rust 0.3.0 application. To make one, follow the [Laravel Rust installation guide](https://laravel.com/rust).
+- A Laravel Rust 0.3.0 application. To make one, follow the [Laravel Rust installation guide](https://laravel.com/rust/docs/installation).
 - Rust 1.99 or later.
+- The [Laravel CLI](https://laravel.com/rust/docs/installation#installing-the-laravel-cli), which runs the commands of your application. Without it, run each command with Cargo: `cargo run -- site:build` instead of `laravel site:build`.
 
 Laravel Static does not need Node.js, a database or Redis. If your application uses Vite, Node.js builds the assets, as it does without Laravel Static.
 
@@ -49,7 +50,7 @@ If the site is below a path, such as `https://example.com/docs`, include the pat
 ## Build the site
 
 ```shell
-cargo run -- site:build
+laravel site:build
 ```
 
 Laravel Static renders each page and writes the site to `_site/`. Add `_site/` to `.gitignore`.
@@ -57,10 +58,10 @@ Laravel Static renders each page and writes the site to `_site/`. Add `_site/` t
 ## Preview the build
 
 ```shell
-cargo run -- site:serve
+laravel site:serve
 ```
 
-This serves `_site/` on `http://127.0.0.1:8080`. To work on the site, run the application as a server instead, with `cargo run -- serve`. See [Development](/docs/development/).
+This serves `_site/` on `http://127.0.0.1:8080`. To work on the site, run the application as a server instead, with `laravel serve`. See [Development](/docs/development/).
 
 ## Next steps
 

@@ -3,14 +3,14 @@ title: Commands
 description: The site commands, their options and their exit codes.
 ---
 
-Laravel Static adds four commands to your application. Run them with Cargo, such as `cargo run -- site:build`. Add `--release` for a faster build of a large site.
+Laravel Static adds four commands to your application. Run them with the [Laravel CLI](https://laravel.com/rust/docs/installation#installing-the-laravel-cli) from any folder of the application, such as `laravel site:build`. Without the CLI, run them with Cargo, such as `cargo run -- site:build`.
 
 ## site:build
 
 Builds the site and replaces the output folder.
 
 ```shell
-cargo run -- site:build [--drafts]
+laravel site:build [--drafts]
 ```
 
 - `--drafts` includes drafts and future-dated entries, and writes to `_site-drafts/`.
@@ -22,7 +22,7 @@ It prints a warning for each broken link. It fails, and changes nothing, if a pa
 Renders every page in a temporary folder, and changes nothing.
 
 ```shell
-cargo run -- site:check [--drafts]
+laravel site:check [--drafts]
 ```
 
 It fails if a page fails to render, or if a page has a broken link. Run it in CI.
@@ -32,7 +32,7 @@ It fails if a page fails to render, or if a page has a broken link. Run it in CI
 Lists the pages that a build publishes, with their source and their output file.
 
 ```shell
-cargo run -- site:list [--drafts]
+laravel site:list [--drafts]
 ```
 
 ```text
@@ -49,7 +49,7 @@ It renders every page, so it also shows redirects and pages that a crawl finds.
 Serves the output folder, to preview a build.
 
 ```shell
-cargo run -- site:serve [--port 8080] [--host 127.0.0.1] [--drafts]
+laravel site:serve [--port 8080] [--host 127.0.0.1] [--drafts]
 ```
 
 It serves `404.html` for a missing page. It listens on `127.0.0.1` by default; use `--host 0.0.0.0` only to preview from another device. To work on the site, run the application server instead. See [Development](/docs/development/).

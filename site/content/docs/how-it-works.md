@@ -4,7 +4,7 @@ label: How it works
 description: The steps of site:build, from the export plan to the published output.
 ---
 
-`cargo run -- site:build` runs in five steps. If any step fails, the build stops and the previous output does not change.
+`laravel site:build` runs in five steps. If any step fails, the build stops and the previous output does not change.
 
 ## 1. Plan
 
@@ -42,4 +42,4 @@ Two builds of the same output cannot run at the same time: the second fails. A l
 
 ## A check
 
-`cargo run -- site:check` runs the same steps in a temporary folder, and does not change the output. It fails if a page has a broken link, so you can run it in CI. See [Commands](/docs/commands/#sitecheck).
+`laravel site:check` runs the same steps in a temporary folder, and does not change the output. It fails if a page has a broken link, so you can run it in CI. See [Commands](/docs/commands/#sitecheck).

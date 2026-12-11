@@ -113,9 +113,6 @@
   .prose :where(code):not(:where(pre *)) {
     @apply rounded-md bg-muted px-1.5 py-0.5;
   }
-  .prose :where(pre) {
-    @apply rounded-lg border text-[0.8125rem] leading-relaxed;
-  }
   .prose :where(a) {
     @apply decoration-muted-foreground/40 underline-offset-4 hover:decoration-foreground;
   }
@@ -124,12 +121,6 @@
   }
   .prose :where(figure.code-block) {
     @apply my-6;
-  }
-  .prose :where(figure.code-block figcaption) {
-    @apply mt-0 rounded-t-lg border border-b-0 bg-muted px-4 py-2 font-mono text-xs text-muted-foreground;
-  }
-  .prose :where(figure.code-block pre) {
-    @apply mt-0 rounded-t-none;
   }
   /* GitHub alerts, styled as the Alert component of shadcn/ui. */
   .prose :where(blockquote[class^='markdown-alert']) {
@@ -144,4 +135,19 @@
   .prose :where(blockquote.markdown-alert-warning, blockquote.markdown-alert-caution) {
     @apply border-brand/40;
   }
+}
+
+/*
+ * Code blocks. These rules are outside a layer, so they win over the rules of the typography
+ * plugin, which are in the utilities layer. A titled block has a 44px header, so the 28px copy
+ * button sits in its center, and the code below it has square top corners.
+ */
+.prose pre {
+  @apply rounded-lg border text-[0.8125rem] leading-relaxed;
+}
+.prose figure.code-block figcaption {
+  @apply mt-0 flex h-11 items-center rounded-t-lg border border-b-0 bg-muted px-4 pr-12 font-mono text-xs text-muted-foreground;
+}
+.prose figure.code-block pre {
+  @apply mt-0 rounded-t-none;
 }

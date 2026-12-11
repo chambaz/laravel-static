@@ -6,8 +6,10 @@ description: Work on the site with the application server, live reload and draft
 While you work, run the application as a server:
 
 ```shell
-cargo run -- serve
+laravel serve
 ```
+
+If your application has a `dev` script in `package.json`, such as one that also runs Tailwind CSS or Vite, `laravel dev` runs it.
 
 For local work, set these values in `.env`. Laravel Rust refuses requests for a host that is not the host of `APP_URL`, so `APP_URL` must be the local address:
 
@@ -40,8 +42,8 @@ A build never has the script, even in debug mode. Without debug mode, the server
 Set `SITE_DRAFTS=true` to show drafts and future-dated entries in the server. A build includes them only with `--drafts`:
 
 ```shell
-cargo run -- site:build --drafts
-cargo run -- site:serve --drafts
+laravel site:build --drafts
+laravel site:serve --drafts
 ```
 
 These commands use `_site-drafts/`, so a draft build never replaces the real output.
@@ -49,7 +51,7 @@ These commands use `_site-drafts/`, so a draft build never replaces the real out
 ## Check before you deploy
 
 ```shell
-cargo run -- site:check
+laravel site:check
 ```
 
 This renders every page and checks every link, without a change to the output. Run it in CI. See [Commands](/docs/commands/).

@@ -1,12 +1,9 @@
 {% extends "layouts.base" %}
-{% from "partials.ui" import icon, button_classes, badge_classes, card_classes %}
+{% from "partials.ui" import icon, button_classes, card_classes %}
 {% block title %}Laravel Static: build static websites as Laravel Rust applications{% endblock %}
 {% block body %}
 <main id="main" tabindex="-1">
   <section class="mx-auto flex max-w-6xl flex-col items-center gap-6 px-4 pt-20 pb-16 text-center sm:px-6 sm:pt-28">
-    <a href="/docs/" class="{{ badge_classes('outline') }} gap-1.5 px-3 py-1 hover:bg-accent">
-      <span class="size-1.5 rounded-full bg-brand"></span> Preview for Laravel Rust 0.3
-    </a>
     <h1 class="max-w-3xl text-4xl font-semibold tracking-tight text-balance sm:text-6xl">
       Build static websites as Laravel Rust applications
     </h1>
@@ -50,7 +47,7 @@ Application::configure()
       </div>
       <div class="prose prose-site max-w-none min-w-0 lg:col-span-2 [&_figure]:my-0">
         {{ "```text title=\"Terminal\"
-$ cargo run -- site:build
+$ laravel site:build
 Building static site...
 Published 24 pages, 1 collection and 12 assets
 to ./_site in 41 ms
@@ -93,9 +90,9 @@ sitemap.xml  404.html
     <h2 id="steps-title" class="mb-10 text-center text-3xl font-semibold tracking-tight">From application to static website</h2>
     <ol role="list" class="grid gap-8 md:grid-cols-3">
       {% for step in [
-        {"title": "Write the application", "text": "Add routes, handlers and MiniJinja views. Put Markdown in `content/`. Run it with `cargo run -- serve`."},
+        {"title": "Write the application", "text": "Add routes, handlers and MiniJinja views. Put Markdown in `content/`. Run it with `laravel serve`."},
         {"title": "Select what to publish", "text": "Export routes, add Markdown collections, and add route providers for pages with parameters, such as one page for each product."},
-        {"title": "Build and deploy", "text": "Run `cargo run -- site:build`, and upload `_site/` to any static host. Run `site:check` in CI to catch broken links."}
+        {"title": "Build and deploy", "text": "Run `laravel site:build`, and upload `_site/` to any static host. Run `site:check` in CI to catch broken links."}
       ] %}
       <li class="flex flex-col gap-3">
         <span class="grid size-8 place-items-center rounded-full border font-mono text-sm">{{ loop.index }}</span>

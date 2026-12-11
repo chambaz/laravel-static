@@ -7,7 +7,7 @@ description: Build the site and serve it from any static host.
 
 1. If your application uses Vite, build the assets first: `npm run build`.
 2. Set `APP_URL` to the public URL of the site.
-3. Run `cargo run -- site:build`.
+3. Run `laravel site:build`.
 4. Upload the contents of `_site/` to the host.
 
 The host needs no Rust, no database and no application process. It must serve `about/index.html` for `/about/`, which every common static host does.
@@ -62,4 +62,4 @@ COPY --from=build /app/_site /srv
 
 ## In CI
 
-Run `cargo run -- site:check` on each pull request. It fails on a page that does not render, and on a broken link.
+Run `laravel site:check` on each pull request. It fails on a page that does not render, and on a broken link.

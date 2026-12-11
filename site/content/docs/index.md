@@ -5,7 +5,7 @@ description: Laravel Static publishes a Laravel Rust application as a static web
 
 Laravel Static is a package for [Laravel Rust](https://laravel.com/rust). It renders the pages of your application through the application router, and writes them as static files. Any static host can serve the result. The server needs no Rust, no database and no application process.
 
-You build the site as an ordinary Laravel Rust application: routes, handlers, middleware, MiniJinja views and services. While you work, the application runs as a server. When you publish, `cargo run -- site:build` writes each page to `_site/`.
+You build the site as an ordinary Laravel Rust application: routes, handlers, middleware, MiniJinja views and services. While you work, the application runs as a server. When you publish, `laravel site:build` writes each page to `_site/`.
 
 > [!NOTE]
 > Laravel Static is a preview. It works with Laravel Rust 0.3.0 and is not on crates.io yet. It is an independent project, not an official Laravel package.

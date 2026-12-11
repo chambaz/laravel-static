@@ -4,7 +4,7 @@ label: Collections
 description: Publish a folder of Markdown files as pages, with listings, feeds and typed front matter.
 ---
 
-A collection is a folder of Markdown files that Laravel Static publishes as pages. It registers a route for each page, so the pages work with `cargo run -- serve` and in a build.
+A collection is a folder of Markdown files that Laravel Static publishes as pages. It registers a route for each page, so the pages work with `laravel serve` and in a build.
 
 ```rust
 use laravel_static::{Feed, MarkdownCollection};
